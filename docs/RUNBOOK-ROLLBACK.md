@@ -121,6 +121,113 @@ cannot see the theme.
 To undo, restore the step 1 snapshots and the saved `template`/`stylesheet`
 values.
 
+## E. Taking a parent major on a site with a child theme (ID-3607)
+
+The update every client site takes: the child is active, the parent is its
+`Template: salt-wordpress`. Proved on the canary on 01/12/2026 with a child
+cut from grain-wordpress (renamed by its `bin/rename.php`, pinned to v5.0.0)
+taking v6.0.1 through Git Updater, with no token (record below). That child
+needed no change, because Grain runs on both majors. The path for a child
+that must change (step 4, second case) has not been rehearsed yet.
+
+1. **Read the target's BREAKING sections** in `CHANGELOG.md`, every release
+   between the pin and the target, against each row of the child's
+   `OVERRIDES.md` and each entry of its `salt-overrides.json`. The child
+   must change if any of its files relies on something a BREAKING section
+   removes or changes. For example, a section file copied from 5.x that
+   calls `salt_section_wrapper_args()` fatals on 6.x, which removed it in
+   favour of `salt_section_contract_args()`.
+2. **If the child must change, build and prove it on staging first.**
+   Never ship the child or the parent to production on its own. A child
+   file written for 6.x fails on a 5.x parent (see below), and a 5.x
+   section file calling a removed function fails on a 6.x parent, on every
+   page that has that section. On a staging copy of the site, make the
+   child's changes on a branch of its repo, then rehearse step 4's
+   maintenance window in the same order, with §A's tag zip install of the
+   target in place of `wp theme update` (it uses no API requests, and it
+   does not end maintenance mode, so run `wp maintenance-mode deactivate`
+   after it). Time the window. Then work through the update flag and run
+   the sign-off checklist there (step 6). Merge the child's branch, and
+   note the commit staging passed on. Production changes only once
+   staging passes.
+3. **Record the starting state:** `wp theme list`, `wp option get template`,
+   `wp option get stylesheet`, `wp plugin list`, and
+   `curl -s https://api.github.com/rate_limit` (at least 20 left, see
+   §Updates without a token). Snapshot the child as §0 does the parent:
+   `cp -r wp-content/themes/salt-{client} wp-content/themes/.salt-{client}-backup`.
+4. **Update the parent from the command line**, from the WordPress root, as
+   the user PHP runs as. First
+   `wp git-updater cache delete && wp theme update salt-wordpress --dry-run`
+   (the dry run must offer the target). Then:
+   - **The child needs no change:**
+     `wp theme update salt-wordpress && wp cache flush && wp breeze purge --cache=all`.
+     Git Updater offers and installs the parent while the child is active;
+     the child is untouched. On the canary this took 12 s from cache clear
+     to updated.
+   - **The child must change:** deploy both in one maintenance window, each
+     command straight after the last, in this order:
+     1. `wp maintenance-mode activate`
+     2. deploy the child commit staging passed on, the way the site's child
+        is normally deployed;
+     3. `wp theme update salt-wordpress`
+     4. `wp cache flush && wp breeze purge --cache=all`, then
+        `wp maintenance-mode status`, and `wp maintenance-mode deactivate`
+        if it is still on.
+
+     From the first command visitors get WordPress's "Briefly unavailable
+     for scheduled maintenance" page (503), so no page is served with the
+     child and the parent on different majors. WP-CLI keeps working while
+     maintenance mode is on. The child goes in before the parent because
+     the parent update ends maintenance mode itself: WordPress's theme
+     updater deletes `.maintenance` when it finishes updating the active
+     theme's parent, so a child deployed after it would leave a gap.
+     WordPress also ignores a `.maintenance` file more than 10 minutes old,
+     so the window must stay well under that. If `wp theme update` fails,
+     the parent is still at the pin with the new child in place, and the
+     updater may already have ended maintenance mode: put the child back at
+     once (step 7).
+5. **Check the result:** `wp theme list` shows the parent at the target and
+   the child still active; the installed folder matches the tag
+   (`find . -type f ! -name '.*' | sort | xargs sha1sum` against a
+   `git archive` of the tag: 442 files identical for v6.0.1); the folder is
+   owned by the application user. If the child changed, its folder is the
+   commit staging passed on.
+6. **Work through the update flag** (Themes or Updates screen, or
+   `wp eval 'print_r( salt_override_flag_items( $l = salt_overrides_load(), salt_override_child_section_views( $l["child_dir"] ) ) );'`):
+   it lists every `logic` entry and any disagreement between
+   `salt-overrides.json` and the child's files. Re-verify each one, then
+   run the §16 sign-off checklist and record the date and versions in the
+   child's `OVERRIDES.md` ("Last parent update").
+7. **If anything fails, roll back.** If the child did not change, roll the
+   parent back with §A's tag zip install; the child needs nothing. If it
+   did, roll both back together, in this order:
+   1. `wp maintenance-mode activate`
+   2. §A's tag zip install of the prior tag (skip it if the parent never
+      left the pin). It does not end maintenance mode. The parent goes
+      back first so that WP-CLI loads a matching parent and child while it
+      installs.
+   3. Put the child back from its step 3 snapshot:
+      `mv wp-content/themes/salt-{client} wp-content/themes/.salt-{client}-broken && mv wp-content/themes/.salt-{client}-backup wp-content/themes/salt-{client}`
+      (or redeploy its pre-update commit).
+   4. `wp cache flush && wp breeze purge --cache=all && wp maintenance-mode deactivate`
+
+   Then work through §C, including its step 4: re-verify the child's
+   overrides against the restored pin, and spot-check the pages that use
+   them.
+
+Found while proving it:
+
+- **Before 6.0.0, a child's section template is the whole section.** A
+  child file written for 6.x (a view, or a `logic` section using
+  `salt_section_contract_args()`) is loaded whole by a 5.x parent and fails
+  on functions 5.x lacks. Check the child's section files against the
+  pinned parent before cutting a site on an older pin; grain-wordpress's
+  pricing recipe hands its row back to a 5.x parent's own section.
+- **A 5.x parent ignores `salt-overrides.json`** (it does not read it); after
+  the update to 6.x the flag listed the child's `logic` entry at once.
+- **Downgrading to stage the proof used no API requests** (§A tag zip); the
+  parent was on v5.0.0 for 27 s.
+
 ## Data-safety notes
 
 - Parent releases in this line NEVER run destructive DB migrations; ACF
@@ -160,9 +267,12 @@ to expire, rotate or revoke.
 - **The 60-an-hour limit.** GitHub lets an unauthenticated client make 60 API
   requests an hour **per IP address**, shared by everything on that address.
   On shared hosting other sites' updaters and plugins draw on the same 60.
-  One Git Updater refresh of this theme takes up to about 8 requests (file
+  One Git Updater refresh of this theme takes about 8 requests (file
   header, repo contents, assets, readme, changelog, tags, branches, repo
   metadata) and is cached for 12 hours, so one site normally uses far under 60.
+  Clearing its cache and taking an update (§E) costs more: 17 requests each
+  time it was measured on the canary (27/11/2026 and 01/12/2026), so check
+  `core.remaining` first and allow at least 20.
   The tag zipball download is a redirect to `codeload.github.com`; in testing
   it did not count against the limit, but GitHub does not promise that.
 - **When the limit is hit.** GitHub answers 403 or 429 with
@@ -190,6 +300,7 @@ once per quarter) on the canary site and record the time taken.
 | 26/11/2026 | v6.0.0 → v5.0.0 → v6.0.0 | B: public tag zip over SSH | 2 s | 1 s (snapshot restore) | none | Site and wp-login 200 throughout; no PHP warning or fatal; restored folder identical to the snapshot |
 | 26/11/2026 | v6.0.0 → v5.0.0 → v6.0.0 | Git Updater `install-git`, tag `v5.0.0` then `v6.0.0` (no longer a rollback path) | 6 s | 6 s | none | As above, but used 24 of the server's 60 API requests (16 for the first install) |
 | 26/11/2026 | v6.0.0 → v5.0.0 → v6.0.0 | A: `wp theme install <tag zip> --force` | 3 s | 4 s | none | Site and wp-login 200 throughout; no PHP warning or fatal; folder renamed to `salt-wordpress` by WP-CLI; final folder identical to the snapshot; API requests left 36 before and 36 after both installs |
+| 01/12/2026 | v6.0.1 → v5.0.0 → v6.0.1, child cut from grain-wordpress active | Back: A (tag zip); forward: §E, Git Updater `wp theme update` | 5 s | 12 s (cache clear to updated) | none | Front page, search, archive, post, login, REST and feed 200 and not-found 404 on both versions; no PHP warning or fatal; 442 files identical to the v6.0.1 tag; API requests left 58 before, 41 after; automated sign-off (axe, one h1, layout, links) clean with the child active; site returned to its starting state |
 
 Found during that rehearsal, on a shared host:
 
