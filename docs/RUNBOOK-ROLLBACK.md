@@ -126,36 +126,94 @@ values.
 The update every client site takes: the child is active, the parent is its
 `Template: salt-wordpress`. Proved on the canary on 01/12/2026 with a child
 cut from grain-wordpress (renamed by its `bin/rename.php`, pinned to v5.0.0)
-taking v6.0.1 through Git Updater, with no token (record below).
+taking v6.0.1 through Git Updater, with no token (record below). That child
+needed no change, because Grain runs on both majors. The path for a child
+that must change (step 4, second case) has not been rehearsed yet.
 
 1. **Read the target's BREAKING sections** in `CHANGELOG.md`, every release
    between the pin and the target, against each row of the child's
-   `OVERRIDES.md` and each entry of its `salt-overrides.json`.
-2. **Record the starting state:** `wp theme list`, `wp option get template`,
+   `OVERRIDES.md` and each entry of its `salt-overrides.json`. The child
+   must change if any of its files relies on something a BREAKING section
+   removes or changes. For example, a section file copied from 5.x that
+   calls `salt_section_wrapper_args()` fatals on 6.x, which removed it in
+   favour of `salt_section_contract_args()`.
+2. **If the child must change, build and prove it on staging first.**
+   Never ship the child or the parent to production on its own. A child
+   file written for 6.x fails on a 5.x parent (see below), and a 5.x
+   section file calling a removed function fails on a 6.x parent, on every
+   page that has that section. On a staging copy of the site, make the
+   child's changes on a branch of its repo, then rehearse step 4's
+   maintenance window in the same order, with §A's tag zip install of the
+   target in place of `wp theme update` (it uses no API requests, and it
+   does not end maintenance mode, so run `wp maintenance-mode deactivate`
+   after it). Time the window. Then work through the update flag and run
+   the sign-off checklist there (step 6). Merge the child's branch, and
+   note the commit staging passed on. Production changes only once
+   staging passes.
+3. **Record the starting state:** `wp theme list`, `wp option get template`,
    `wp option get stylesheet`, `wp plugin list`, and
    `curl -s https://api.github.com/rate_limit` (at least 20 left, see
-   §Updates without a token).
-3. **Update the parent from the command line**, from the WordPress root, as
-   the user PHP runs as:
+   §Updates without a token). Snapshot the child as §0 does the parent:
+   `cp -r wp-content/themes/salt-{client} wp-content/themes/.salt-{client}-backup`.
+4. **Update the parent from the command line**, from the WordPress root, as
+   the user PHP runs as. First
    `wp git-updater cache delete && wp theme update salt-wordpress --dry-run`
-   (the dry run must offer the target), then
-   `wp theme update salt-wordpress && wp cache flush && wp breeze purge --cache=all`.
-   Git Updater offers and installs the parent while the child is active; the
-   child is untouched. On the canary this took 12 s from cache clear to
-   updated.
-4. **Check the result:** `wp theme list` shows the parent at the target and
+   (the dry run must offer the target). Then:
+   - **The child needs no change:**
+     `wp theme update salt-wordpress && wp cache flush && wp breeze purge --cache=all`.
+     Git Updater offers and installs the parent while the child is active;
+     the child is untouched. On the canary this took 12 s from cache clear
+     to updated.
+   - **The child must change:** deploy both in one maintenance window, each
+     command straight after the last, in this order:
+     1. `wp maintenance-mode activate`
+     2. deploy the child commit staging passed on, the way the site's child
+        is normally deployed;
+     3. `wp theme update salt-wordpress`
+     4. `wp cache flush && wp breeze purge --cache=all`, then
+        `wp maintenance-mode status`, and `wp maintenance-mode deactivate`
+        if it is still on.
+
+     From the first command visitors get WordPress's "Briefly unavailable
+     for scheduled maintenance" page (503), so no page is served with the
+     child and the parent on different majors. WP-CLI keeps working while
+     maintenance mode is on. The child goes in before the parent because
+     the parent update ends maintenance mode itself: WordPress's theme
+     updater deletes `.maintenance` when it finishes updating the active
+     theme's parent, so a child deployed after it would leave a gap.
+     WordPress also ignores a `.maintenance` file more than 10 minutes old,
+     so the window must stay well under that. If `wp theme update` fails,
+     the parent is still at the pin with the new child in place, and the
+     updater may already have ended maintenance mode: put the child back at
+     once (step 7).
+5. **Check the result:** `wp theme list` shows the parent at the target and
    the child still active; the installed folder matches the tag
    (`find . -type f ! -name '.*' | sort | xargs sha1sum` against a
    `git archive` of the tag: 442 files identical for v6.0.1); the folder is
-   owned by the application user.
-5. **Work through the update flag** (Themes or Updates screen, or
-   `wp eval` on `salt_override_flag_items()`): it lists every `logic`
-   entry and any disagreement between `salt-overrides.json` and the child's
-   files. Re-verify each one, then run the §16 sign-off checklist and record
-   the date and versions in the child's `OVERRIDES.md` ("Last parent
-   update").
-6. **If anything fails,** roll the parent back with §A's tag zip install;
-   the child needs nothing.
+   owned by the application user. If the child changed, its folder is the
+   commit staging passed on.
+6. **Work through the update flag** (Themes or Updates screen, or
+   `wp eval 'print_r( salt_override_flag_items( $l = salt_overrides_load(), salt_override_child_section_views( $l["child_dir"] ) ) );'`):
+   it lists every `logic` entry and any disagreement between
+   `salt-overrides.json` and the child's files. Re-verify each one, then
+   run the §16 sign-off checklist and record the date and versions in the
+   child's `OVERRIDES.md` ("Last parent update").
+7. **If anything fails, roll back.** If the child did not change, roll the
+   parent back with §A's tag zip install; the child needs nothing. If it
+   did, roll both back together, in this order:
+   1. `wp maintenance-mode activate`
+   2. §A's tag zip install of the prior tag (skip it if the parent never
+      left the pin). It does not end maintenance mode. The parent goes
+      back first so that WP-CLI loads a matching parent and child while it
+      installs.
+   3. Put the child back from its step 3 snapshot:
+      `mv wp-content/themes/salt-{client} wp-content/themes/.salt-{client}-broken && mv wp-content/themes/.salt-{client}-backup wp-content/themes/salt-{client}`
+      (or redeploy its pre-update commit).
+   4. `wp cache flush && wp breeze purge --cache=all && wp maintenance-mode deactivate`
+
+   Then work through §C, including its step 4: re-verify the child's
+   overrides against the restored pin, and spot-check the pages that use
+   them.
 
 Found while proving it:
 
