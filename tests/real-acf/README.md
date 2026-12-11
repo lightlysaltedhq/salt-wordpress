@@ -189,6 +189,17 @@ and rerun on both PHP versions. Only `--offline` skips it, and the summary then 
    own gate cannot see. A control serves the contract's stylesheet without its rules for these
    links and expects every one of them back to no line. `SALT_HARNESS_SCREENSHOTS` keeps each
    view.
+   **Focus rings** (`php/focus-rings-pages.php`, `focus-rings.mjs`): the three controls the
+   contract's stylesheet rings from 3.1.0, on a seeded team showcase with the display
+   preferences switched on, at 320px and 1280px. A team member's icon-only social links, the
+   display preferences summary and each of its buttons, focused from the keyboard's state so
+   they match `:focus-visible`, compute the outline and box shadow the contract's flat-tone ring
+   declares (the same declarations on a probe inside the control, so with its own inks) and the
+   browser draws them (the pixels round the control change when the ring alone is taken away).
+   The card's contact link, which 3.0.0 already ringed, is read the same way as a reference. A control
+   serves the stylesheet with the three taken out of the focus-ring rules, which is 3.0.0's
+   stylesheet, and expects none of them to draw the ring and the reference still to.
+   `SALT_HARNESS_SCREENSHOTS` keeps each focused control.
 7. **The editor, in headless Chromium** against the same server (`browser.mjs`):
    - the fixtures page's classic edit screen renders every row and layout with no console errors;
    - the faq section's collection query mode shows categories or items, and order and count unless
