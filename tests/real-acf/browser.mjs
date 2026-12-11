@@ -466,6 +466,67 @@ try {
 		}
 		result( errors.length === 0, 'no page errors in the analytics check', `${ errors.length } errors` );
 		await page.close();
+
+		// A contact send: the contract's open form with the built contact.js and events.js,
+		// PostHog and gtag both stubbed. The REST answers are stubbed on the harness's own origin
+		// (contact.mjs sends for real): a refused send, then two that arrive. Each send that
+		// arrives fires contact_enquiry_sent once to each provider; the refused one fires none.
+		const base = `${ new URL( url ).origin }/salt-harness-contact-analytics/`;
+		const form = fs.readFileSync( path.join( fixtures, 'contact/form-open.html' ), 'utf8' ).replace( '{{salt:form-action}}', base );
+		const answers = [
+			{ status: 422, body: { ok: false, message: 'Please check the highlighted fields.', errors: { email: 'Enter a valid email address.' } } },
+			{ status: 200, body: { ok: true, message: 'Thank you. We will reply soon.' } },
+			{ status: 200, body: { ok: true, message: 'Thank you. We will reply soon.' } },
+		];
+		const contact = await context.newPage();
+		const contactErrors = [];
+		contact.on( 'pageerror', ( e ) => contactErrors.push( e.message ) );
+		await contact.route( ( u ) => u.href.startsWith( base ), ( route ) => {
+			const at = new URL( route.request().url() ).pathname;
+			const json = ( status, body ) => route.fulfill( { status, contentType: 'application/json', body: JSON.stringify( body ) } );
+			if ( at.endsWith( '/credentials' ) ) {
+				return json( 200, { ok: true, formToken: 'harness' } );
+			}
+			if ( at.endsWith( '/send' ) ) {
+				const { status, body } = answers.shift() ?? { status: 500, body: { ok: false, message: 'no answer left' } };
+				return json( status, body );
+			}
+			return route.fulfill( {
+				contentType: 'text/html',
+				body: `<!doctype html><html><head><script>
+					window.saltEvents = [];
+					window.saltContact = { send: '${ base }send', credentials: '${ base }credentials' };
+					window.salt = { posthog: { capture: ( name ) => window.saltEvents.push( 'posthog ' + name ) } };
+					window.gtag = ( command, name ) => command === 'event' && window.saltEvents.push( 'gtag ' + name );
+					window.requestIdleCallback = ( cb ) => cb();
+				</script></head><body>${ form }<script>${ dist( 'sections/contact.js' ) }</script><script>${ dist( 'analytics/events.js' ) }</script></body></html>`,
+			} );
+		} );
+		await contact.goto( base );
+		const sendOnce = async ( email ) => {
+			await contact.fill( '#enquire__name', 'Ada Analytics' );
+			await contact.fill( '#enquire__email', email );
+			await contact.fill( '#enquire__message', 'Counting enquiries.' );
+			await contact.click( '.salt-contact__submit' );
+			await contact.waitForFunction( () => [ 'sent', 'problem' ].includes( document.querySelector( '#enquire__status' )?.dataset.tone ) );
+			const tone = await contact.locator( '#enquire__status' ).getAttribute( 'data-tone' );
+			const sent = await contact.evaluate( () => window.saltEvents.filter( ( e ) => e.endsWith( ' contact_enquiry_sent' ) ) );
+			// Clear the tone so the next send is waited for afresh.
+			await contact.evaluate( () => delete document.querySelector( '#enquire__status' ).dataset.tone );
+			return { tone, sent };
+		};
+		const refused = await sendOnce( 'ada@' );
+		result( refused.tone === 'problem' && refused.sent.length === 0, 'analytics: a refused contact send fires no contact_enquiry_sent', `tone ${ refused.tone }; seen: ${ refused.sent.join( ', ' ) || 'none' }` );
+		const arrived = await sendOnce( 'ada@example.org' );
+		result(
+			arrived.tone === 'sent' && arrived.sent.join( ', ' ) === 'posthog contact_enquiry_sent, gtag contact_enquiry_sent',
+			'analytics: a contact send that arrives fires contact_enquiry_sent once to each provider',
+			`tone ${ arrived.tone }; seen: ${ arrived.sent.join( ', ' ) || 'none' }`
+		);
+		const again = await sendOnce( 'ada@example.org' );
+		result( again.tone === 'sent' && again.sent.length === 4, 'analytics: a second send that arrives fires it once more', `tone ${ again.tone }; ${ again.sent.length } in all` );
+		result( contactErrors.length === 0, 'no page errors in the contact analytics check', contactErrors.join( ' | ' ) );
+		await contact.close();
 	}
 
 	// ── 5. Each rich-text editor offers only its field's list ────────────────────────────────

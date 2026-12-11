@@ -9,8 +9,10 @@
  * when present (window.salt.posthog + window.gtag) and window.salt.track()
  * is exposed for child themes.
  *
- * Events: cta_click, accordion_open, form_start, form_submit, section_view
- * (50% visible, once per element per pageview), carousel_interact.
+ * Events: cta_click, accordion_open, form_start, form_submit,
+ * contact_enquiry_sent (once per send that arrives, on the contact script's
+ * salt:contact-sent), section_view (50% visible, once per element per
+ * pageview), carousel_interact.
  */
 (() => {
 	'use strict';
@@ -103,7 +105,7 @@
 			true
 		);
 
-		// (3) Contact form: first focus (once per pageview) + submit.
+		// (3) Contact form: first focus (once per pageview), submit, and each send that arrives.
 		let formStarted = false;
 		document.addEventListener(
 			'focusin',
@@ -130,6 +132,12 @@
 			},
 			true
 		);
+
+		// The contact script dispatches salt:contact-sent once for each send
+		// that arrives, never for a refused or failed one.
+		document.addEventListener('salt:contact-sent', () => {
+			track('contact_enquiry_sent', { section: 'contact' });
+		});
 
 		// (4) Section views — 50% threshold, once per element per pageview.
 		if ('IntersectionObserver' in window) {
