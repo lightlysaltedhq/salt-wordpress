@@ -55,8 +55,73 @@ foreach ( array(
 $benefits = array_map( static fn( $n ) => array( 'text' => "Garden design workshop $n" ), range( 1, 13 ) );
 update_field( 'field_salt_collection_services_benefits', $benefits, $ids['service'] );
 salt_harness_result( '13' === get_post_meta( $ids['service'], 'benefits', true ), '13 benefits save against a target of 12' );
-$error = salt_harness_refusal( static fn() => update_field( 'field_salt_collection_services_benefits', array(), $ids['service'] ) );
-salt_harness_result( '' !== $error && '13' === get_post_meta( $ids['service'], 'benefits', true ), 'zero benefits refused with a message; previous list intact' );
+
+// ID-4362: a list's minimum of one is "Optional. When given, at least one", so
+// an empty list saves from every path. Here: update_field(), and core REST on
+// drafts that never had a row; the editor and Quick Edit in limits.mjs.
+$lists = array(
+	'field_salt_collection_services_benefits'    => array( 'service', array( 'text' => 'Planting plan' ) ),
+	'field_salt_collection_case_studies_results' => array(
+		'work',
+		array(
+			'stat'  => '40%',
+			'label' => 'More visitors',
+		),
+	),
+	'field_salt_collection_case_studies_gallery' => array( 'work', salt_harness_single_image( 'garden-empty', array() ) ),
+);
+foreach ( array( 'draft', 'publish' ) as $status ) {
+	foreach ( $lists as $key => list( $type, $item ) ) {
+		$id = wp_insert_post(
+			array(
+				'post_type'   => $type,
+				'post_title'  => "Empty list: $type $status",
+				'post_status' => $status,
+			)
+		);
+		update_field( $key, array( $item ), $id );
+		$error = salt_harness_refusal( static fn() => update_field( $key, array(), $id ) );
+		acf_get_store( 'values' )->reset();
+		salt_harness_result( '' === $error && empty( get_field( $key, $id, false ) ), "update_field() empties $key on a $status $type", $error );
+	}
+}
+foreach ( array( 'service', 'work' ) as $type ) {
+	get_post_type_object( $type )->show_in_rest = true; // As a site that offers them over REST would; Salt does not by default.
+}
+foreach ( array( 'service', 'work' ) as $type ) {
+	$id = wp_insert_post(
+		array(
+			'post_type'   => $type,
+			'post_title'  => "Empty lists over REST: $type",
+			'post_status' => 'draft',
+		)
+	);
+	wp_set_current_user( 1 );
+	$request = new WP_REST_Request( 'POST', "/wp/v2/$type/$id" );
+	$request->set_param( 'status', 'publish' );
+	$response = null;
+	$error    = salt_harness_refusal(
+		static function () use ( $request, &$response ) {
+			$response = rest_do_request( $request );
+		}
+	);
+	salt_harness_result( '' === $error && 200 === $response->get_status() && 'publish' === get_post_status( $id ), "core REST publishes a $type with empty lists", $error . ( $response ? $response->get_status() . ' ' . ( $response->get_data()['message'] ?? '' ) : '' ) );
+}
+wp_set_current_user( 0 );
+foreach ( array(
+	'emptyService'      => 'service',
+	'emptyServiceQuick' => 'service',
+	'emptyWork'         => 'work',
+	'emptyWorkQuick'    => 'work',
+) as $name => $type ) {
+	$ids[ $name ] = wp_insert_post(
+		array(
+			'post_type'   => $type,
+			'post_title'  => 'Empty lists: ' . $name,
+			'post_status' => 'draft',
+		)
+	);
+}
 if ( ! has_nav_menu( 'primary' ) ) {
 	salt_harness_seed_menus();
 }

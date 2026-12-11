@@ -5,10 +5,12 @@
  *
  *   seed     pretty permalinks (core prints its speculation rules only
  *            then), maps on with a tile host the browser check answers
- *            itself, two offices (one with a stored zoom, one without) and a
- *            published page whose one section lists them; prints the
- *            page's address.
- *   restore  plain permalinks, maps off, the offices and the page deleted.
+ *            itself, two offices (one with a stored zoom, one without),
+ *            reduced motion by default (so the theme prints its pre-paint
+ *            init script) and a published page whose one section lists
+ *            them; prints the page's address.
+ *   restore  plain permalinks, maps and reduced motion off, the offices and
+ *            the page deleted.
  *
  * @package Salt\Tests\RealAcf
  */
@@ -22,6 +24,7 @@ if ( 'seed' === $salt_csp_mode ) {
 	$wp_rewrite->set_permalink_structure( '/%postname%/' );
 	flush_rewrite_rules();
 	update_field( 'maps_enabled', 1, 'option' );
+	update_field( 'reduce_motion', 1, 'option' );
 	update_field( 'maps_tile_url', 'https://tiles.salt-harness.test/{z}/{x}/{y}.png', 'option' );
 	foreach ( array( array( 'CSP check studio', 51.4503, -2.5977, 15 ), array( 'CSP check office', 51.3822, -2.359, null ) ) as $salt_csp_office ) {
 		$salt_csp_id = (int) wp_insert_post(
@@ -64,6 +67,7 @@ if ( 'restore' === $salt_csp_mode ) {
 	$wp_rewrite->set_permalink_structure( '' );
 	flush_rewrite_rules();
 	update_field( 'maps_enabled', 0, 'option' );
+	update_field( 'reduce_motion', 0, 'option' );
 	foreach ( get_posts(
 		array(
 			'post_type'   => array( 'location', 'page' ),

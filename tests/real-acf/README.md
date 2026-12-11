@@ -2,7 +2,7 @@
 
 Proves the Salt contract's field shape works natively on real ACF Pro. The field shape is the pinned
 `@lightlysaltedhq/salt-contract` emitter's `acfSnapshot` output. On ACF Pro 6.8.11 and WordPress
-7.1.5 (the latest release), the harness checks that it registers, saves, reads back, edits and
+7.2 (the latest release), the harness checks that it registers, saves, reads back, edits and
 re-saves. The theme's hand-written ACF stand-in (`tests/shims/acf.php`) can then be checked against real ACF behaviour.
 Dev only: nothing here ships, and the theme's own `composer install` and `npm ci` do not touch it.
 
@@ -41,7 +41,10 @@ That environment variable is read only by the disposable site's MU plugin; it
 disables the guard even for the guarded probe, which must now fail.
 
 `--limits` runs just the ID-3971 phases (outside ACF PHP writes, the core REST
-post/page routes and the classic editor in Chromium). Set `SALT_HARNESS_SCREENSHOTS`
+post/page routes and the classic editor in Chromium). They include ID-4362: a service with no
+benefits and a case study with no results or gallery save and publish through `update_field()`,
+core REST (switched on for those post types, which Salt keeps off REST), Quick Edit and the
+editor, which shows each list's count at 0. Set `SALT_HARNESS_SCREENSHOTS`
 to a directory to keep the rendered states. ACF's PHP row helpers return success
 even if an update filter returns an error: importers should catch `DomainException`
 and report its message. Salt does not expose its generated groups through the ACF
@@ -83,9 +86,11 @@ It needs:
 
   Never commit the zip, `auth.json` or the credentials. `.gitignore` here covers the first two.
 
-On first use it installs its own locked dependencies: WordPress 7.1.5 (`roots/wordpress-no-content`
+On first use it installs its own locked dependencies: WordPress 7.2 (`roots/wordpress-no-content`
 in `composer.json`, pinned exactly) and Playwright 1.65.1 with its headless Chromium
 (`package.json`). It reinstalls WordPress when the installed copy differs from `composer.lock`.
+Browser runs also download Breeze 2.6.7 from wordpress.org to `vendor/`, check its SHA-256 and
+unzip it into the site's plugins, inactive.
 
 Clients run the latest WordPress, and the theme must raise no deprecation on it. So before it
 builds the site, each run asks `api.wordpress.org/core/version-check/1.7/` for the latest release
@@ -165,6 +170,12 @@ and rerun on both PHP versions. Only `--offline` skips it, and the summary then 
    with JavaScript disabled, checks native radio arrows and wraparound, Tab/Shift+Tab focus,
    selected-panel visibility, stacked and unnamed sets, pagination gaps, image priority,
    empty and absent routes, and mobile overflow. `SALT_HARNESS_SCREENSHOTS` keeps these states.
+   **Breeze** (`php/breeze.php`, `breeze.mjs`): with Breeze, the plugin Cloudways installs on
+   every site, activated on its defaults, a page WordPress builds carries the theme's CSP;
+   Breeze's prefetch settings script carries the nonce; the browser refuses no script; and
+   hovering a link adds Breeze's prefetch with no JavaScript error. Breeze is deactivated
+   afterwards, and its page cache must be gone. Breeze's own `[Breeze Preload]` debug lines
+   do not fail a phase.
    **Design dials** (`php/dials.php`, `dials.mjs`): an administrator sees the four dials on
    Brand & Design as choices and saves one through the form; a page of cards, buttons and
    bands at each spacing renders as before with every dial unset; each non-default choice
@@ -189,6 +200,17 @@ and rerun on both PHP versions. Only `--offline` skips it, and the summary then 
    own gate cannot see. A control serves the contract's stylesheet without its rules for these
    links and expects every one of them back to no line. `SALT_HARNESS_SCREENSHOTS` keeps each
    view.
+   **Focus rings** (`php/focus-rings-pages.php`, `focus-rings.mjs`): the three controls the
+   contract's stylesheet rings from 3.1.0, on a seeded team showcase with the display
+   preferences switched on, at 320px and 1280px. A team member's icon-only social links, the
+   display preferences summary and each of its buttons, focused from the keyboard's state so
+   they match `:focus-visible`, compute the outline and box shadow the contract's flat-tone ring
+   declares (the same declarations on a probe inside the control, so with its own inks) and the
+   browser draws them (the pixels round the control change when the ring alone is taken away).
+   The card's contact link, which 3.0.0 already ringed, is read the same way as a reference. A control
+   serves the stylesheet with the three taken out of the focus-ring rules, which is 3.0.0's
+   stylesheet, and expects none of them to draw the ring and the reference still to.
+   `SALT_HARNESS_SCREENSHOTS` keeps each focused control.
 7. **The editor, in headless Chromium** against the same server (`browser.mjs`):
    - the fixtures page's classic edit screen renders every row and layout with no console errors;
    - the faq section's collection query mode shows categories or items, and order and count unless
@@ -231,7 +253,14 @@ and rerun on both PHP versions. Only `--offline` skips it, and the summary then 
    items search. The browser signs in as an Editor, saves a role, and checks it on the public page.
    Set `SALT_HARNESS_SCREENSHOTS` to an existing directory for pictures of those views; setting it
    with `--no-browser` runs just the focused profile browser check, not the full classic editor suite.
-9. Prints a summary, drops the database and removes the temporary directory, whether the run
+9. **Collection addresses after a core update.** `php/rewrite-repair.php` rebuilds the rewrite
+   rules with no theme loaded, as `wp-admin/upgrade.php` can after a core update
+   (`php/rewrite-step.php`), and checks that the next request for the services archive answers
+   200 and stores the theme's rules again, and that a service and a case study answer 200. With
+   `site/salt-harness-rewrite.php` dropping the archive's rule on every request, five requests
+   must rebuild and write the rules once, not five times. Switching the service module off
+   must remove its rules, and switching it on must restore them.
+10. Prints a summary, drops the database and removes the temporary directory, whether the run
    passed, failed or was interrupted.
 
 ## Reading the re-save diff
@@ -271,5 +300,5 @@ These changes are expected and reported, not failed:
   is not exercised in the browser; only its visibility and the save check are.
 - **Licensing.** It does not cover ACF Pro licence activation or updates. Pro field types work on
   this unlicensed local site.
-- **Other environments.** It covers ACF Pro 6.8.11 and WordPress 7.1.5 only, and does not check
+- **Other environments.** It covers ACF Pro 6.8.11 and WordPress 7.2 only, and does not check
   the block editor (the theme turns it off) or browsers other than Chromium.

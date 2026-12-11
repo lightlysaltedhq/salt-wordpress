@@ -15,11 +15,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class SaltContractPinTest extends SaltTestCase {
 
 	private const PACKAGE = '@lightlysaltedhq/salt-contract';
-	private const PINNED  = '3.0.0';
+	private const PINNED  = '3.1.0';
 	private const ROOT    = __DIR__ . '/../..';
 
 	/** SHA-256 of the sorted path, NUL, hex file SHA-256 and LF for every file in the public pack. */
-	private const CONTENT_SHA256 = '67b8fe87862cd38b82bea0aa01ee5526e37ce2a4a1b4da4afd3587381afa9aec';
+	private const CONTENT_SHA256 = '3f9a565a75abb305fe9e72af05f4a7717cee4378055fdbb22d0e38638d7abde2';
 
 	/** A range, candidate file or alternate registry is not the checked release. */
 	public function test_exact_public_registry_pin(): void {

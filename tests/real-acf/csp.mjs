@@ -2,8 +2,8 @@
 // run.sh): what the policy refuses shows up only in a real browser.
 //
 //  - WordPress core's speculation rules (printed on pretty permalinks)
-//    carry the request's nonce, so the CSP lets them in: the console has
-//    no refusal for them.
+//    carry the request's nonce, so their hash joins the CSP and it lets
+//    them in: the console has no refusal for them.
 //  - A locations map: before consent nothing of MapLibre loads; with
 //    consent it loads MapLibre's CSP build, whose worker runs from the
 //    theme's own file (no blob: worker, which the CSP would refuse), and
@@ -12,6 +12,12 @@
 //    The map adds no CSP refusal of any kind (MapLibre styles its marker
 //    and canvas through the CSSOM, which the CSP allows).
 //  - Map settings that are not addresses load nothing.
+//  - Behind a page cache (Breeze, Varnish, a CDN), which stores a render's
+//    header and HTML together and serves them to every visitor: two renders
+//    of the page send the same CSP, with no nonce in it, so either cached
+//    copy allows the same scripts. Replayed as a cache hit, a script that
+//    copied the cached page's nonce is refused, and the theme's own inline
+//    scripts (the pre-paint init script, the maps settings) still run.
 /* global document, window */
 import { execFileSync } from 'node:child_process';
 import { deflateSync, crc32 } from 'node:zlib';
@@ -45,9 +51,44 @@ const tile = ( () => {
 	return Buffer.concat( [ Buffer.from( [ 137, 80, 78, 71, 13, 10, 26, 10 ] ), chunk( 'IHDR', header ), chunk( 'IDAT', deflateSync( pixels ) ), chunk( 'IEND', Buffer.alloc( 0 ) ) ] );
 } )();
 
+// Every CSP refusal on the page, as the browser reports it.
+const watchRefusals = () => {
+	window.saltHarnessRefusals = [];
+	document.addEventListener( 'securitypolicyviolation', ( e ) => window.saltHarnessRefusals.push( `${ e.effectiveDirective } ${ e.blockedURI } at ${ e.sourceFile }:${ e.lineNumber }` ) );
+};
+
 const url = site( 'seed' );
 const browser = await chromium.launch();
 try {
+	// Behind a page cache: each render as a cache stores it.
+	const stored = [];
+	for ( const render of [ 1, 2 ] ) {
+		const r = await fetch( url );
+		stored.push( { render, status: r.status, type: r.headers.get( 'content-type' ) || '', csp: r.headers.get( 'content-security-policy' ) || '', body: await r.text() } );
+	}
+	const [ first, second ] = stored;
+	result( 200 === first.status && '' !== first.csp && first.csp === second.csp && ! /'nonce-/.test( first.csp ), 'two renders of the page send the same CSP, with no nonce in it', first.csp === second.csp ? first.csp : `${ first.csp } | ${ second.csp }` );
+	// A cache hit on the first copy, with a script that copied its nonce.
+	const copied = ( /<script[^>]*\snonce="([^"]+)"/.exec( first.body ) || [] )[ 1 ] || '';
+	const replay = await browser.newContext();
+	await replay.addInitScript( watchRefusals );
+	await replay.route( url, ( route ) => route.fulfill( {
+		status: first.status,
+		headers: { 'content-type': first.type, 'content-security-policy': first.csp },
+		body: first.body.replace( /<body[^>]*>/, ( tag ) => `${ tag }<script nonce="${ copied }">window.saltHarnessInjected = true;</script>` ),
+	} ) );
+	const hit = await replay.newPage();
+	await hit.goto( url, { waitUntil: 'networkidle' } );
+	const seen = await hit.evaluate( () => ( {
+		injected: true === window.saltHarnessInjected,
+		motion: document.documentElement.getAttribute( 'data-motion' ),
+		maps: 'object' === typeof window.saltMaps && null !== window.saltMaps,
+		refused: window.saltHarnessRefusals.filter( ( r ) => r.startsWith( 'script-src' ) ),
+	} ) );
+	result( '' !== copied && ! seen.injected && 1 === seen.refused.length, 'a cache hit: a script that copied the cached page\'s nonce is refused', `nonce ${ copied || '(none found)' }; ran: ${ seen.injected }; script refusals: ${ seen.refused.join( ' | ' ) || 'none' }` );
+	result( 'reduce' === seen.motion && seen.maps, 'a cache hit: the theme\'s own inline scripts run (pre-paint init, maps settings)', JSON.stringify( { motion: seen.motion, maps: seen.maps } ) );
+	await replay.close();
+
 	const context = await browser.newContext();
 	// Tiles: the configured https host, answered here with one colour.
 	let tiles = 0;
@@ -56,11 +97,7 @@ try {
 		return route.fulfill( { status: 200, contentType: 'image/png', body: tile, headers: { 'access-control-allow-origin': '*' } } );
 	} );
 	// Keep the map the theme creates, with its drawing buffer kept, to read its canvas.
-	// Every CSP refusal on the page, as the browser reports it.
-	await context.addInitScript( () => {
-		window.saltHarnessRefusals = [];
-		document.addEventListener( 'securitypolicyviolation', ( e ) => window.saltHarnessRefusals.push( `${ e.effectiveDirective } ${ e.blockedURI } at ${ e.sourceFile }:${ e.lineNumber }` ) );
-	} );
+	await context.addInitScript( watchRefusals );
 	await context.addInitScript( () => {
 		let library;
 		Object.defineProperty( window, 'maplibregl', {
@@ -87,7 +124,7 @@ try {
 	page.on( 'console', ( m ) => m.type() === 'error' && errors.push( m.text() ) );
 	page.on( 'pageerror', ( e ) => errors.push( e.message ) );
 	const response = await page.goto( url, { waitUntil: 'networkidle' } );
-	result( /script-src 'self' 'nonce-/.test( response.headers()[ 'content-security-policy' ] || '' ), 'the page carries the theme\'s CSP', url );
+	result( /script-src 'self' 'sha256-/.test( response.headers()[ 'content-security-policy' ] || '' ), 'the page carries the theme\'s CSP', url );
 
 	// Speculation rules.
 	const rules = await page.evaluate( () => [ ...document.querySelectorAll( 'script[type=speculationrules]' ) ].map( ( s ) => ( { nonce: s.nonce, rules: s.textContent.trim().slice( 0, 60 ) } ) ) );

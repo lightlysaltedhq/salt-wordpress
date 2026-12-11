@@ -49,3 +49,88 @@ rows already lost.
 
 The disposable reproduction and negative control are documented in
 [the real-ACF harness](../tests/real-acf/README.md).
+
+# Behind a page cache
+
+Salt sends a Content Security Policy (CSP) with every front-end page. A full-page cache
+(a caching plugin, Varnish or a CDN) stores that header with the page and serves both to
+every visitor until the entry expires, so the policy must hold nothing unique to one
+response.
+
+While WordPress builds a page, Salt stamps its own inline scripts and styles with a nonce
+that is new for that request. When the page is complete, Salt sends the CSP again with the
+nonce replaced by the SHA-256 hashes of exactly those elements. The policy a cache stores
+therefore allows only the inline code Salt printed for that page, and every render of the
+page sends the same policy. The nonce attributes left in the HTML allow nothing, so a nonce
+copied from a cached page cannot run an injected script.
+
+Salt needs no cache setting, but check these four things on a cached site:
+
+- The cache stores the `Content-Security-Policy` header with the page. A cache that keeps
+  only the HTML serves its hits with no Salt CSP. Fetch a page twice and compare the
+  headers of the miss and the hit.
+- Nothing rewrites inline scripts or styles after WordPress. Inline JavaScript or CSS
+  minification, combining or deferral in a cache or optimisation plugin changes the text
+  after Salt hashed it, so the browser refuses Salt's own code. Turn those options off;
+  minifying files is fine.
+- WordPress's template output buffer stays on, since Salt sends the hashed policy through
+  it. If a plugin turns it off (`wp_should_output_buffer_template_for_enhancement`), Salt
+  keeps the per-request nonce policy, which a cache would share between visitors, so
+  exclude those pages from the cache.
+- Plugins' inline scripts stay refused unless Salt stamps them, as it does for the WP
+  Consent API's settings, WordPress's speculation rules and Breeze's link-prefetch
+  settings (below). A stamped script's hash joins the policy, so it keeps working in
+  cached copies.
+
+# A host plugin's inline scripts
+
+Some hosts install a plugin on every site, and some of those plugins print inline scripts.
+Salt's CSP refuses any inline script it did not stamp, so the plugin's feature quietly stops
+working and the browser logs a CSP error on every page.
+
+Salt's rule (decided December 2026): Salt stamps a host plugin's inline script by default
+only when all three hold. The host installs the plugin on every site, WordPress prints the
+script through its script API (so Salt can match it by its id as it prints), and the script's
+text comes only from the site's settings, never from a visitor. Salt then allows that one
+script by its id and nothing else from the plugin. Any other inline script is the site's
+call: turn the plugin's feature off, allow the script in the child theme as shown below, or
+adjust the policy through the `salt_csp_policy` filter.
+
+## Worked case: Breeze on Cloudways
+
+Cloudways installs Breeze on every site, and Breeze's **Preload Links** option is on by
+default. It prints its settings as `<script id="breeze-prefetch-js-extra">`, which Salt
+stamps, so Breeze's prefetch on hover works with no setup.
+
+Without the stamp, the browser refuses that script on every page and logs a CSP error.
+Breeze's settings are then undefined, and every hover over a link throws a JavaScript error.
+If a page shows that error, check the site runs a Salt release that stamps the script, and
+that a newer Breeze still prints it under that id.
+
+To run one script fewer, turn off **Breeze > Preload > Preload Links**. WordPress's own
+link prefetch, which Salt allows, still runs and starts when a link is pressed rather than
+hovered. Breeze's inline JavaScript and CSS minify and combine options must stay off, as
+described above.
+
+## Allowing another plugin's script in a child theme
+
+When a plugin prints an inline script through WordPress (`wp_add_inline_script()` or
+`wp_localize_script()`), the child theme can stamp that one script by its id:
+
+```php
+add_filter(
+	'wp_inline_script_attributes',
+	static function ( array $attributes ): array {
+		if ( 'example-plugin-js-extra' === ( $attributes['id'] ?? '' ) ) {
+			$attributes['nonce'] = salt_csp_nonce();
+		}
+		return $attributes;
+	}
+);
+```
+
+Match one exact id, never a pattern, and only for a script whose text comes from the site's
+settings. Salt adds the stamped script's hash to the page's policy, so it also works in
+cached copies. A script the plugin echoes itself, outside WordPress's script API, cannot be
+stamped this way. Turn that feature off, or ask the plugin's authors to print it through
+WordPress.

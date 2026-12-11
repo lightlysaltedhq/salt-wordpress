@@ -684,9 +684,14 @@ try {
 		};
 		const refused = [ '/contact', '#pricing', '//x.example', 'javascript:alert(1)', 'ftp://files.example' ];
 
-		// A service's cta, made an external link. A new service never publishes here (it needs a benefit).
+		// An empty list is no blocker (ID-4362), so one blank row's required fields keep each
+		// post below unpublished and ACF's other messages showing.
+		const blankRow = ( p, k ) => p.evaluate( ( key ) => [ ...document.querySelectorAll( `.acf-field[data-key="${ key }"] [data-event="add-row"]` ) ].pop().click(), k );
+
+		// A service's cta, made an external link. A new service never publishes here (a blank benefit).
 		const svc = await open( '/wp-admin/post-new.php?post_type=service' );
 		await ready( svc.page, `Harness: url ${ Date.now() }` );
+		await blankRow( svc.page, 'field_salt_collection_services_benefits' );
 		const cta = 'field_salt_collection_services_cta';
 		await svc.page.evaluate( ( k ) => {
 			document.querySelector( `.acf-field[data-key="${ k }_type"] input[value="external"]` ).click();
@@ -708,10 +713,11 @@ try {
 		await close( svc.page );
 
 		// A case study's externalUrl: a path refused, https taken. A new case study never publishes
-		// here (it needs a gallery image and a result), so ACF's other messages stay.
+		// here (a blank result), so ACF's other messages stay.
 		const work = await open( '/wp-admin/post-new.php?post_type=work' );
 		const workTitle = `Harness: url case study ${ Date.now() }`;
 		await ready( work.page, workTitle );
+		await blankRow( work.page, 'field_salt_collection_case_studies_results' );
 		const ext = 'field_salt_collection_case_studies_external_url';
 		const extInput = `.acf-field[data-key="${ ext }"] input`;
 		const pathSaid = await tryUrl( work.page, extInput, ext, '/contact' );

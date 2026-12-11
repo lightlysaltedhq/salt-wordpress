@@ -11,6 +11,80 @@ markup granularity (cross-reference your site's override manifest).
 
 ## [Unreleased]
 
+## [6.1.0] — 2026-12-11
+
+MINOR per RELEASE-POLICY: one new setting and one new filter (analytics for logged-in
+editors), with fixes found on live sites and behind host caches. Conforms to
+`@lightlysaltedhq/salt-contract` 3.1.0. No markup structure changes.
+
+### Added
+
+- **Skip logged-in editors** in Site Settings → Integrations → Analytics. When it is on,
+  users who can edit content (contributors and above) load neither PostHog nor GA4: no
+  analytics script, no analytics CSP source, no analytics consent box. Subscribers and
+  customers are still counted. Off by default, so existing sites' figures do not change.
+  The new `salt_analytics_active` filter (`bool $active, string $provider`) lets a child
+  theme refine the verdict, for example to skip every logged-in user (ID-4388).
+
+### Changed
+
+- **The CSP is safe behind a page cache.** Salt still stamps its own inline scripts and
+  styles with a per-request nonce as they print, then, once the page is built, sends the CSP
+  again with that nonce replaced by the SHA-256 hashes of exactly the stamped elements. Every
+  render of a page sends the same policy, and a nonce copied from a cached page allows
+  nothing. Where WordPress does not buffer the template, the nonce policy stands.
+  docs/HOSTING.md says how Salt behaves behind a page cache and which cache-plugin options to
+  turn off (ID-4067).
+- **Breeze's link prefetch works under the CSP.** Salt stamps Breeze's prefetch settings
+  script (`breeze-prefetch-js-extra`), so sites with Breeze no longer log a CSP error on
+  every page or a JavaScript error on link hover. docs/HOSTING.md records when Salt allows a
+  host plugin's inline script by default, and how a site turns Preload Links off instead or
+  allows another plugin's script from its child theme (ID-4069).
+- **WordPress 7.2.** The theme is tested up to 7.2, and the CSP allows the admin bar's new
+  icon style (`fill: none`) by hash in `style-src-attr`, and no other style attribute
+  (ID-4418).
+- **salt-contract 3.1.0**, pinned exactly; the served `salt.css` is the package's byte for
+  byte. A team member's social links and the display-preferences summary and buttons now
+  draw the contract's full focus ring, keyline included (ID-4424).
+
+### Fixed
+
+- Collection addresses (services, work and the rest) no longer answer 404 after a rebuild of
+  the URL rules that loaded no theme, such as WordPress's upgrade step after a core update:
+  Salt repairs its rules on the next request, at most once an hour. Switching a collection
+  module on or off now rebuilds the rules too; before, a module switched off kept its
+  addresses routable (ID-4400).
+- A service with no benefits, or a case study with no results or gallery, saves and
+  publishes from the editor, Quick Edit, `update_field()` and REST. A list's minimum of one
+  applies only once it has a row, as the contract describes these fields (ID-4362).
+- robots.txt lists the sitemap once. Salt no longer adds its own Sitemap line: WordPress adds
+  one whenever it serves a sitemap, so sites that discourage search engines or replace core
+  sitemaps no longer point at a missing one (ID-4363).
+- Archive, search and paginated pages' schema `@id` and `url` drop tracking parameters such
+  as `?utm_source=`, so every link to one archive gives it the same `#webpage` node (ID-4364).
+- Structured data gives page, site, organisation, breadcrumb and post names as plain text
+  instead of HTML entities such as `&#8211;`, and escapes `<` and `>` inside its script
+  element (ID-4365).
+- With PostHog on, the CSP allows PostHog's assets host (remote config and the session
+  recorder), so pages no longer log a CSP violation and recordings can load; a custom or
+  proxy host is allowed under its own path (ID-4387).
+
+### Child themes
+
+- A child that repairs rewrite rules, relaxes the benefits or results minimum, removes the
+  duplicate Sitemap line, adds PostHog's assets host or skips analytics for logged-in users
+  itself can remove that code once it takes 6.1.0.
+- A child's `salt_csp_policy` filter keeps working; it runs before the nonce is swapped for
+  hashes. A child that adds `'unsafe-inline'` should know it now takes effect on pages with
+  no Salt inline element of that kind.
+- A child that unhooks `salt_send_security_headers` from `send_headers`, to drop Salt's CSP
+  or send its own, still gets none from Salt: the finished page's policy is sent only where
+  Salt sent the first one.
+- An external script or stylesheet that a child allowed only by stamping it with the nonce
+  stops loading on buffered pages: the nonce is replaced by the hashes of inline elements,
+  and those cover nothing with a `src`. Add its origin in `salt_csp_policy` instead, as Salt
+  does for GA4 and PostHog.
+
 ## [6.0.1] — 2026-11-27
 
 PATCH per RELEASE-POLICY: two stylesheet fixes that change no markup. Both were found on the

@@ -599,7 +599,7 @@ final class SchemaGraphTest extends SaltTestCase {
 		salt_schema_add(
 			array(
 				'@type' => 'Service',
-				'name'  => 'Bad</script><script>alert(1)</script>',
+				'name'  => 'Bad<!--<script></script><script>alert(1)</script>',
 			)
 		);
 
@@ -610,10 +610,80 @@ final class SchemaGraphTest extends SaltTestCase {
 		$this->assertSame( 1, substr_count( $html, '</script>' ), 'Only the wrapper close tag may appear literally.' );
 
 		preg_match( '#^<script type="application/ld\+json">(.*)</script>\n$#s', $html, $matches );
+		$this->assertStringNotContainsString( '<', $matches[1], 'No literal < may reach the script element (<!--<script would swallow the close tag).' );
 		$decoded = json_decode( $matches[1], true );
 		$this->assertIsArray( $decoded, 'Defused JSON must stay valid.' );
 		$service = array_values( array_filter( $decoded['@graph'], static fn( array $n ): bool => 'Service' === $n['@type'] ) )[0];
-		$this->assertSame( 'Bad</script><script>alert(1)</script>', $service['name'], 'Defusing must not change decoded values.' );
+		$this->assertSame( 'Bad<!--<script></script><script>alert(1)</script>', $service['name'], 'Defusing must not change decoded values.' );
+	}
+
+	public function test_render_emits_title_text_as_plain_text_not_html_entities(): void {
+		salt_schema_add(
+			array(
+				'@type'    => 'BlogPosting',
+				'@id'      => self::PAGE . '#article',
+				'headline' => 'Rock &#8217;n&#8217; roll &lt;b&gt; &#8220;live&#8221;',
+				'author'   => array(
+					'@type' => 'Person',
+					'name'  => 'Jo O&#8217;Neil',
+				),
+			)
+		);
+		salt_schema_add(
+			array(
+				'@type'      => 'FAQPage',
+				'mainEntity' => array(
+					array(
+						'@type'          => 'Question',
+						'name'           => 'Fish &amp; chips?',
+						'acceptedAnswer' => array(
+							'@type' => 'Answer',
+							'text'  => '<p>Write &lt;b&gt; for bold.</p>',
+						),
+					),
+				),
+			)
+		);
+
+		ob_start();
+		salt_schema_render(
+			$this->context(
+				array(
+					'page_title'  => 'About &#8211; Example &amp; Co',
+					'site_name'   => 'Example &amp; Co',
+					'org'         => array(
+						'name'       => 'Example &amp; Co',
+						'legal_name' => 'Example &amp; Co Ltd',
+					),
+					'breadcrumbs' => array(
+						array(
+							'name' => 'Home',
+							'url'  => self::HOME . '/',
+						),
+						array(
+							'name' => 'Q&amp;A &#8211; Help',
+							'url'  => self::PAGE,
+						),
+					),
+				)
+			)
+		);
+		$html = (string) ob_get_clean();
+
+		preg_match( '#^<script type="application/ld\+json">(.*)</script>\n$#s', $html, $matches );
+		$this->assertStringNotContainsString( '&#', $matches[1] );
+		$graph = array_column( json_decode( $matches[1], true )['@graph'], null, '@type' );
+
+		$this->assertSame( 'About – Example & Co', $graph['WebPage']['name'] );
+		$this->assertSame( 'Example & Co', $graph['WebSite']['name'] );
+		$this->assertSame( 'Example & Co', $graph['Organization']['name'] );
+		$this->assertSame( 'Example & Co Ltd', $graph['Organization']['legalName'] );
+		$this->assertSame( 'Q&A – Help', $graph['BreadcrumbList']['itemListElement'][1]['name'] );
+		$this->assertSame( 'Rock ’n’ roll <b> “live”', $graph['BlogPosting']['headline'] );
+		$this->assertSame( 'Jo O’Neil', $graph['BlogPosting']['author']['name'] );
+		$question = $graph['FAQPage']['mainEntity'][0];
+		$this->assertSame( 'Fish & chips?', $question['name'] );
+		$this->assertSame( '<p>Write &lt;b&gt; for bold.</p>', $question['acceptedAnswer']['text'], 'An Answer is HTML: its entities stay.' );
 	}
 
 	public function test_wp_context_builder_reads_options_and_conditionals(): void {
@@ -681,6 +751,38 @@ final class SchemaGraphTest extends SaltTestCase {
 
 		$this->assertSame( self::PAGE, $context['page_url'] );
 		$this->assertTrue( $context['is_archive'] );
+	}
+
+	/**
+	 * A non-singular view's address, by request: tracking parameters go, the
+	 * query WordPress reads to choose the view stays.
+	 *
+	 * @return array<string,array{0:string,1:string}>
+	 */
+	public static function view_addresses(): array {
+		return array(
+			'post type archive'         => array( '/work/?utm_source=x&utm_medium=email', 'https://example.test/work/' ),
+			'taxonomy, page 2'          => array( '/topic/news/page/2/?utm_source=x', 'https://example.test/topic/news/page/2/' ),
+			'date archive'              => array( '/2026/12/?fbclid=abc', 'https://example.test/2026/12/' ),
+			'author archive'            => array( '/author/sam/?gclid=1', 'https://example.test/author/sam/' ),
+			'plain permalinks, page 2'  => array( '/?utm_source=x&post_type=work&paged=2', 'https://example.test/?post_type=work&paged=2' ),
+			'theme search, page 2'      => array( '/search/?q=hedge%20trim&utm_source=x&page=2', 'https://example.test/search/?q=hedge%20trim&page=2' ),
+			'core search'               => array( '/?s=hedge&utm_campaign=y', 'https://example.test/?s=hedge' ),
+			'no query string unchanged' => array( '/services/', self::PAGE ),
+		);
+	}
+
+	#[DataProvider( 'view_addresses' )]
+	public function test_wp_context_non_singular_drops_tracking_query( string $request, string $expected ): void {
+		$GLOBALS['salt_test_is_singular']           = false;
+		$GLOBALS['salt_test_schema']['is_singular'] = false;
+		$GLOBALS['salt_test_schema']['is_archive']  = true;
+		$_SERVER['REQUEST_URI']                     = $request;
+
+		$context = salt_schema_wp_context();
+		unset( $_SERVER['REQUEST_URI'], $GLOBALS['salt_test_is_singular'] );
+
+		$this->assertSame( $expected, $context['page_url'], 'Every link to one view gives it one #webpage @id.' );
 	}
 
 	// -----------------------------------------------------------------------

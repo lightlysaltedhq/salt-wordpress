@@ -37,7 +37,7 @@ the filters below instead.
 Documented filters: `salt_is_debug`, `salt_module_enabled`,
 `salt_csp_policy`, `comments_open`/`pings_open` (re-open per site at 20+),
 plus WP core surfaces salt owns (`image_editor_output_format`,
-`robots_txt`, `wp_sitemaps_post_types`, `tiny_mce_before_init`,
+`wp_sitemaps_post_types`, `tiny_mce_before_init`,
 `mce_buttons`, `http_request_args` for updater auth).
 
 Consent + contact seams (v2 — see docs/PRIVACY-RESPONSIBILITIES.md):
@@ -51,6 +51,16 @@ Consent + contact seams (v2 — see docs/PRIVACY-RESPONSIBILITIES.md):
   every category, so Salt does not read it (fail closed).
 - `salt_contact_form_enabled( bool $configured )` — kill-switch for the
   live form (defaults to "recipient configured").
+- `salt_analytics_active( bool $active, string $provider )` — whether a
+  configured provider (`posthog`, `ga4`) loads for this visitor. Defaults
+  to true, or false for a user who can `edit_posts` when Site Settings →
+  Integrations → "Skip logged-in editors" is on. Return
+  `! is_user_logged_in()` to skip every logged-in user. Only a strict
+  `true` loads, and it cannot turn on a provider that is not configured.
+  A skipped visitor's page carries no analytics script, CSP origin or
+  analytics consent box. A page cache that stores a logged-in page and
+  serves it to visitors would serve that page, uncounted, so keep
+  logged-in requests out of the cache (the usual default).
 - Client-side: dispatch `salt:consent` / listen for `salt:contact-sent` and
   `salt:prefs-changed` (Display Preferences);
   `window.salt.track( name, props )` forwards custom events to both
@@ -252,10 +262,10 @@ does not repeat it. The parent reads only the JSON, never the manifest.
 
 ```json
 {
-  "$schema": "https://unpkg.com/@lightlysaltedhq/salt-contract@3.0.0/schema/replaced-logic.schema.json",
+  "$schema": "https://unpkg.com/@lightlysaltedhq/salt-contract@3.1.0/schema/replaced-logic.schema.json",
   "site": "salt-{client}",
   "platform": "wordpress",
-  "contract": "3.0.0",
+  "contract": "3.1.0",
   "sections": [
     { "section": "call-to-action", "tier": "view", "files": ["template-parts/sections/call-to-action.php"],
       "reason": "…", "since": "16/11/2026", "verified": "1.0.0" },

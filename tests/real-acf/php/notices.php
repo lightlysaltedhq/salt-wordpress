@@ -21,8 +21,12 @@ foreach ( preg_split( '/\R/', $salt_harness_log ) as $salt_harness_line ) {
 	if ( ! str_starts_with( $salt_harness_line, '[' ) ) {
 		continue;
 	}
-	++$salt_harness_n;
 	$salt_harness_text = preg_replace( '/^\[[^\]]+\]\s*/', '', $salt_harness_line );
+	// Breeze's cache-warmup diagnostics, which it writes only with WP_DEBUG_LOG on (breeze.php).
+	if ( str_starts_with( $salt_harness_text, '[Breeze Preload] ' ) ) {
+		continue;
+	}
+	++$salt_harness_n;
 	if ( str_contains( $salt_harness_text, '/wp-content/themes/salt/' ) || str_starts_with( $salt_harness_text, 'salt' ) ) {
 		$salt_harness_from = 'theme';
 	} elseif ( str_contains( $salt_harness_text, '/wp-content/plugins/advanced-custom-fields-pro/' ) ) {

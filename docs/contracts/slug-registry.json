@@ -135,6 +135,7 @@
 			"role"
 		],
 		"group_salt_options_analytics": [
+			"analytics_skip_logged_in",
 			"ga4_enabled",
 			"ga4_id",
 			"posthog_enabled",
@@ -520,6 +521,7 @@
 			"role"
 		],
 		"group_salt_options_analytics": [
+			"analytics_skip_logged_in",
 			"ga4_enabled",
 			"ga4_id",
 			"posthog_enabled",

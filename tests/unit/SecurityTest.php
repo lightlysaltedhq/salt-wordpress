@@ -28,6 +28,18 @@ final class SecurityTest extends SaltTestCase {
 		$this->assertArrayNotHasKey( 'nonce', $other );
 	}
 
+	public function test_only_breezes_prefetch_settings_script_gets_the_csp_nonce(): void {
+		$stamped = salt_breeze_prefetch_script_nonce( array( 'id' => 'breeze-prefetch-js-extra' ) );
+		$file    = salt_breeze_prefetch_script_nonce( array( 'id' => 'breeze-prefetch-js-after' ) );
+		$other   = salt_breeze_prefetch_script_nonce( array( 'id' => 'some-plugin-js-extra' ) );
+		$no_id   = salt_breeze_prefetch_script_nonce( array( 'type' => 'text/javascript' ) );
+
+		$this->assertSame( salt_csp_nonce(), $stamped['nonce'] ?? null );
+		$this->assertArrayNotHasKey( 'nonce', $file );
+		$this->assertArrayNotHasKey( 'nonce', $other );
+		$this->assertArrayNotHasKey( 'nonce', $no_id );
+	}
+
 	public function test_only_core_speculation_rules_get_the_csp_nonce(): void {
 		$stamped = salt_speculation_rules_script_nonce( array( 'type' => 'speculationrules' ) );
 		$other   = salt_speculation_rules_script_nonce( array( 'type' => 'text/javascript' ) );
@@ -50,6 +62,21 @@ final class SecurityTest extends SaltTestCase {
 		$this->assertStringContainsString( "'nonce-" . salt_csp_nonce() . "'", $csp );
 		$this->assertStringContainsString( "object-src 'none'", $csp );
 		$this->assertStringContainsString( "frame-ancestors 'self'", $csp );
+	}
+
+	/**
+	 * WordPress 7.2's admin-bar icons carry style="fill: none". The policy
+	 * allows exactly that attribute value by hash and widens nothing else:
+	 * style-src gets no 'unsafe-hashes' (which would let its element hashes
+	 * match attributes too) and nothing gets 'unsafe-inline'.
+	 */
+	public function test_csp_allows_only_the_admin_bar_icon_style_attribute(): void {
+		$csp = salt_security_headers()['Content-Security-Policy'];
+
+		// printf 'fill: none' | openssl dgst -sha256 -binary | base64.
+		$this->assertStringContainsString( "; style-src-attr 'unsafe-hashes' 'sha256-Jh3Gf8JK9SqzKaHxjKaQQj8lf0Ry8jxPmUAX4ce5Xn8=';", $csp );
+		$this->assertDoesNotMatchRegularExpression( "/style-src [^;]*'unsafe-hashes'/", $csp );
+		$this->assertStringNotContainsString( "'unsafe-inline'", $csp );
 	}
 
 	public function test_csp_contains_no_third_party_origin(): void {

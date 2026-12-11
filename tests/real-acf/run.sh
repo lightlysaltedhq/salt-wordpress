@@ -95,6 +95,17 @@ fi
 if [ "$BROWSER" = 1 ]; then
 	[ -d "$HERE/node_modules/playwright" ] || npm ci --prefix "$HERE" --no-audit --no-fund --silent || die "npm ci in tests/real-acf failed"
 	(cd "$HERE" && npx --no-install playwright install chromium-headless-shell >/dev/null) || die "could not install Playwright's Chromium"
+	# Breeze, the plugin Cloudways installs on every site, for the browser check of its
+	# inline script: the pinned release from wordpress.org, hash-checked, kept in vendor/.
+	BREEZE_VERSION="2.6.7"
+	BREEZE_ZIP="$HERE/vendor/breeze.$BREEZE_VERSION.zip"
+	BREEZE_SHA256="0f88a1c40cad83e86f14dc5e1c6dac5b52bc18b64404fc53824ff4172904dc57"
+	if [ ! -f "$BREEZE_ZIP" ]; then
+		mkdir -p "$HERE/vendor"
+		curl -fsSL -o "$BREEZE_ZIP.part" "https://downloads.wordpress.org/plugin/breeze.$BREEZE_VERSION.zip" && mv "$BREEZE_ZIP.part" "$BREEZE_ZIP" || die "could not download Breeze $BREEZE_VERSION"
+	fi
+	if command -v sha256sum >/dev/null 2>&1; then actual="$(sha256sum "$BREEZE_ZIP" | cut -d' ' -f1)"; else actual="$(shasum -a 256 "$BREEZE_ZIP" | cut -d' ' -f1)"; fi
+	[ "$actual" = "$BREEZE_SHA256" ] || die "Breeze zip SHA-256 is $actual, expected $BREEZE_SHA256"
 fi
 
 # ── The throwaway site ──────────────────────────────────────────────────────────────────────────
@@ -163,6 +174,8 @@ else
 fi
 ACF_HEADER_VERSION="$(sed -n 's/^ \* Version: *//p' "$WP/wp-content/plugins/advanced-custom-fields-pro/acf.php" | head -1 | tr -d '[:space:]')"
 [ "$ACF_HEADER_VERSION" = "$ACF_VERSION" ] || die "ACF Pro is $ACF_HEADER_VERSION, expected $ACF_VERSION"
+# Installed, not activated: breeze.mjs turns it on for its own check and off again.
+[ "$BROWSER" = 0 ] || unzip -q "$BREEZE_ZIP" -d "$WP/wp-content/plugins"
 
 ACF_JSON="$TMP/salt-sections.acf.json"
 EMIT_LINE="$(node "$HERE/emit.mjs" "$ACF_JSON")" || die "the emitter failed"
@@ -315,15 +328,19 @@ if [ "$BROWSER" = 1 ]; then
 	phase "contact form over real requests in Chromium, with and without script (CSP on)" node "$HERE/contact.mjs"
 	phase "the theme's pages under its CSP in Chromium" node "$HERE/csp.mjs"
 	phase "no style the CSP refuses on the representative pages, signed out and in (Chromium)" node "$HERE/inline-styles.mjs"
+	phase "Breeze $BREEZE_VERSION on: its prefetch settings run under the CSP, no refusal, no hover error (Chromium)" node "$HERE/breeze.mjs"
 	phase "design dials: admin form, each choice on the page, CSP nonce, Editor refused (Chromium)" node "$HERE/dials.mjs"
 	phase "the page inset on the not-found, search and archive views (Chromium)" node "$HERE/page-inset.mjs"
 	phase "link underlines on the post, search, not-found and offices views (Chromium)" node "$HERE/link-underlines.mjs"
+	phase "focus rings on a team member's social links and the display preferences (Chromium)" node "$HERE/focus-rings.mjs"
 	phase "editor in a real browser (Chromium)" node "$HERE/browser.mjs"
 else
 	PHASES+=("SKIP  editor in a real browser (--no-browser)")
 fi
 # Last: these tests switch the site to pretty permalinks and enable its public sitemap.
 phase "public profiles, native credits, permissions and picker over HTTP" "$PHP" "$HERE/php/profiles.php"
+# After profiles, which turns pretty permalinks on.
+phase "collection addresses survive rules rebuilt without the theme (as after a core update)" "$PHP" "$HERE/php/rewrite-repair.php"
 if [ "$BROWSER" = 1 ] || [ -n "${SALT_HARNESS_SCREENSHOTS:-}" ]; then
 	phase "profile editorial form in Chromium" node "$HERE/profile-screenshots.mjs"
 fi
