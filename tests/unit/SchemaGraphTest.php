@@ -683,6 +683,38 @@ final class SchemaGraphTest extends SaltTestCase {
 		$this->assertTrue( $context['is_archive'] );
 	}
 
+	/**
+	 * A non-singular view's address, by request: tracking parameters go, the
+	 * query WordPress reads to choose the view stays.
+	 *
+	 * @return array<string,array{0:string,1:string}>
+	 */
+	public static function view_addresses(): array {
+		return array(
+			'post type archive'         => array( '/work/?utm_source=x&utm_medium=email', 'https://example.test/work/' ),
+			'taxonomy, page 2'          => array( '/topic/news/page/2/?utm_source=x', 'https://example.test/topic/news/page/2/' ),
+			'date archive'              => array( '/2026/12/?fbclid=abc', 'https://example.test/2026/12/' ),
+			'author archive'            => array( '/author/sam/?gclid=1', 'https://example.test/author/sam/' ),
+			'plain permalinks, page 2'  => array( '/?utm_source=x&post_type=work&paged=2', 'https://example.test/?post_type=work&paged=2' ),
+			'theme search, page 2'      => array( '/search/?q=hedge%20trim&utm_source=x&page=2', 'https://example.test/search/?q=hedge%20trim&page=2' ),
+			'core search'               => array( '/?s=hedge&utm_campaign=y', 'https://example.test/?s=hedge' ),
+			'no query string unchanged' => array( '/services/', self::PAGE ),
+		);
+	}
+
+	#[DataProvider( 'view_addresses' )]
+	public function test_wp_context_non_singular_drops_tracking_query( string $request, string $expected ): void {
+		$GLOBALS['salt_test_is_singular']           = false;
+		$GLOBALS['salt_test_schema']['is_singular'] = false;
+		$GLOBALS['salt_test_schema']['is_archive']  = true;
+		$_SERVER['REQUEST_URI']                     = $request;
+
+		$context = salt_schema_wp_context();
+		unset( $_SERVER['REQUEST_URI'], $GLOBALS['salt_test_is_singular'] );
+
+		$this->assertSame( $expected, $context['page_url'], 'Every link to one view gives it one #webpage @id.' );
+	}
+
 	// -----------------------------------------------------------------------
 	// 9. org_type — brand LocalBusiness promotion (SEO01 guard).
 	// -----------------------------------------------------------------------
