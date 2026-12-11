@@ -62,12 +62,22 @@ function salt_security_headers( ?string $page = null ): array {
 		$styles .= " 'sha256-" . base64_encode( hash( 'sha256', salt_header_noscript_css(), true ) ) . "'"; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- A CSP hash source is base64 by definition.
 	}
 
+	// WordPress 7.2's admin bar draws core's icons as inline SVGs, and every
+	// one that carries a style attribute carries style="fill: none"
+	// (wp-includes/images/icon-library). style-src-attr allows that one value
+	// by its hash and refuses every other style attribute. It holds no nonce,
+	// so the page's policy keeps it as it is. A browser without style-src-attr
+	// falls back to style-src, which has no 'unsafe-hashes', and refuses the
+	// attribute as before.
+	$icon_style = "'sha256-" . base64_encode( hash( 'sha256', 'fill: none', true ) ) . "'"; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- A CSP hash source is base64 by definition.
+
 	$csp = implode(
 		'; ',
 		array(
 			"default-src 'self'",
 			"script-src 'self' 'nonce-{$nonce}'",
 			"style-src {$styles}",
+			"style-src-attr 'unsafe-hashes' {$icon_style}",
 			"img-src 'self' data:",
 			"font-src 'self'",
 			"connect-src 'self'",

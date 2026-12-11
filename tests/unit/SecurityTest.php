@@ -52,6 +52,21 @@ final class SecurityTest extends SaltTestCase {
 		$this->assertStringContainsString( "frame-ancestors 'self'", $csp );
 	}
 
+	/**
+	 * WordPress 7.2's admin-bar icons carry style="fill: none". The policy
+	 * allows exactly that attribute value by hash and widens nothing else:
+	 * style-src gets no 'unsafe-hashes' (which would let its element hashes
+	 * match attributes too) and nothing gets 'unsafe-inline'.
+	 */
+	public function test_csp_allows_only_the_admin_bar_icon_style_attribute(): void {
+		$csp = salt_security_headers()['Content-Security-Policy'];
+
+		// printf 'fill: none' | openssl dgst -sha256 -binary | base64.
+		$this->assertStringContainsString( "; style-src-attr 'unsafe-hashes' 'sha256-Jh3Gf8JK9SqzKaHxjKaQQj8lf0Ry8jxPmUAX4ce5Xn8=';", $csp );
+		$this->assertDoesNotMatchRegularExpression( "/style-src [^;]*'unsafe-hashes'/", $csp );
+		$this->assertStringNotContainsString( "'unsafe-inline'", $csp );
+	}
+
 	public function test_csp_contains_no_third_party_origin(): void {
 		$csp = salt_security_headers()['Content-Security-Policy'];
 

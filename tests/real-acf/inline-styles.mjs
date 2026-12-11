@@ -1,13 +1,16 @@
 // No style the theme's CSP refuses, in Chromium (HARNESS ONLY, run by
 // run.sh). The CSP allows styles from 'self' and the hashes of the <style>s
 // the theme stamped with the request's nonce only, with no 'unsafe-inline'
-// and no nonce (SEC06), so every other <style> and every style attribute is
-// refused, and its rules never
-// apply. This loads the representative pages (home, post, archive,
-// contact, case study and a page of core blocks), signed out and signed in
-// with the admin bar, counts the browser's style-src refusals at page load
-// and requires none. It also screenshots the blocks page, to show core's
-// block styles apply (SALT_HARNESS_SHOTS names the folder, when set).
+// and no nonce (SEC06), so every other <style> is refused, and its rules
+// never apply. Style attributes are refused too, except the one WordPress
+// 7.2's admin-bar icons carry, style="fill: none", which style-src-attr
+// allows by its hash. This loads the representative pages (home, post,
+// archive, contact, case study and a page of core blocks), signed out and
+// signed in with the admin bar, counts the browser's style-src refusals at
+// page load and requires none, and checks the admin bar's icons draw with
+// fill none. It also screenshots the blocks page, to show core's block
+// styles apply, and the signed-in admin bar (SALT_HARNESS_SHOTS names the
+// folder, when set).
 /* global document, window, getComputedStyle */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -102,6 +105,12 @@ try {
 	const bar = await editor.newPage();
 	await bar.goto( pages.home, { waitUntil: 'networkidle' } );
 	result( await bar.locator( '#wpadminbar' ).count() === 1, 'signed in: the admin bar is drawn on the front end' );
+	const fills = await bar.evaluate( () => [ ...document.querySelectorAll( '#wpadminbar svg[style]' ) ].map( ( svg ) => getComputedStyle( svg ).fill ) );
+	result( fills.length > 0 && fills.every( ( fill ) => 'none' === fill ), 'signed in: the admin bar\'s icons keep their style="fill: none" (drawn as outlines)', JSON.stringify( fills ) );
+	if ( shots ) {
+		mkdirSync( shots, { recursive: true } );
+		await bar.locator( '#wpadminbar' ).screenshot( { path: `${ shots }/admin-bar-signed-in.png` } );
+	}
 	await bar.close();
 	await visit( editor, 'signed in' );
 	await editor.close();
