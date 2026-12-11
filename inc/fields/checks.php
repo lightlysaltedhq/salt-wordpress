@@ -13,7 +13,9 @@
  * - `salt.maxLines` — "the most lines the text may hold, checked on save"
  *   (textareaField maxLines; a location's street, two);
  * - a service's relatedServices refuses the service itself (services.json
- *   relatedServices owe).
+ *   relatedServices owe);
+ * - an optional list's minimum holds only once the list has a row, so an
+ *   empty one saves from every path (salt_optional_list_min()).
  *
  * Classic drafts bypass publication validation. On publish ACF shows each
  * message by its field. PHP writes also check retained limits before storage;
@@ -151,7 +153,8 @@ function salt_check_limit( array $field, $value, bool $publish ) {
 	if ( in_array( $type, array( 'gallery', 'repeater' ), true ) ) {
 		$list = is_array( $value ) ? $value : array();
 		unset( $list['acfcloneindex'] );
-		if ( isset( $field['min'] ) && count( $list ) < $field['min'] ) {
+		// An optional list left empty is not given (salt_optional_list_min()).
+		if ( isset( $field['min'] ) && count( $list ) < $field['min'] && ( $list || ! empty( $field['required'] ) ) ) {
 			/* translators: %d: smallest permitted item count. */
 			return sprintf( _n( 'Add at least %d item.', 'Add at least %d items.', $field['min'], 'salt' ), $field['min'] );
 		}
@@ -168,6 +171,29 @@ function salt_check_limit( array $field, $value, bool $publish ) {
 	}
 	return true;
 }
+
+/**
+ * Let an optional list be left empty ('acf/load_field' for repeaters and
+ * galleries). The contract gives a case study's results and gallery and a
+ * service's benefits a minimum of one, described as "Optional. When given,
+ * at least one", and owes them "never refused": a list with no rows is not
+ * given, as Payload reads minRows on a field that is not required. ACF's
+ * own min would pad the editor with blank rows, keep the last one from being
+ * removed and refuse the empty list on publish, so ACF gets none.
+ * salt_check_limit() still holds a given list to the emitted minimum.
+ *
+ * @param array<string,mixed> $field The field.
+ * @return array<string,mixed>
+ */
+function salt_optional_list_min( $field ) {
+	$definition = is_array( $field ) ? ( salt_limit_definitions()[ $field['key'] ?? '' ] ?? null ) : null;
+	if ( $definition && isset( $definition['min'] ) && empty( $definition['required'] ) && in_array( $definition['type'], array( 'gallery', 'repeater' ), true ) ) {
+		$field['min'] = 0;
+	}
+	return $field;
+}
+add_filter( 'acf/load_field/type=repeater', 'salt_optional_list_min' );
+add_filter( 'acf/load_field/type=gallery', 'salt_optional_list_min' );
 
 /**
  * Add missing publish checks to ACF's normal validation.

@@ -167,6 +167,32 @@ final class FieldChecksTest extends SaltTestCase {
 		$this->assertTrue( $other );
 	}
 
+	public function test_an_optional_list_left_empty_saves_and_publishes_but_a_given_one_keeps_its_minimum(): void {
+		foreach ( array( 'field_salt_collection_case_studies_results', 'field_salt_collection_services_benefits', 'field_salt_collection_case_studies_gallery' ) as $key ) {
+			$list = self::field( $key );
+			$this->assertSame( 1, $list['min'], $key );
+			foreach ( array( array(), null, false, '' ) as $empty ) {
+				$this->assertTrue( salt_preflight_limits( $list, $empty ), $key . ': an outside write of an empty list' );
+				$this->assertTrue( salt_preflight_limits( $list, $empty, true ), $key . ': publishing an empty list' );
+			}
+			$this->assertSame( 0, salt_optional_list_min( $list )['min'], $key . ': ACF neither pads nor refuses the empty list' );
+			$this->assertSame( 1, salt_limit_definitions()[ $key ]['min'], $key . ': the check still reads the contract minimum' );
+
+			$list['min'] = 2;
+			$this->assertIsString(
+				salt_check_limit(
+					$list,
+					array(
+						array(),
+						'acfcloneindex' => array(),
+					),
+					true
+				),
+				$key . ': a given list under its minimum'
+			);
+		}
+	}
+
 	public function test_publishing_checks_half_steps_and_24_hour_times(): void {
 		$rating = self::field( 'field_salt_collection_testimonials_rating' );
 		$this->assertIsString( salt_check_limit( $rating, '3.1', true ) );
