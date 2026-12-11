@@ -92,3 +92,94 @@ function salt_module_cpts(): array {
 		'sector'      => 'sector',
 	);
 }
+
+/**
+ * The stored-rules key of each registered module post type's archive.
+ *
+ * The same key WP_Post_Type::add_rewrite_rules() gives the archive rule,
+ * so a child's register_post_type_args filter that moves or drops an
+ * archive is respected. Empty without pretty permalinks: there are no
+ * stored rules then.
+ *
+ * @return string[]
+ */
+function salt_module_archive_rules(): array {
+	global $wp_rewrite;
+
+	if ( ! $wp_rewrite instanceof WP_Rewrite || ! $wp_rewrite->using_permalinks() ) {
+		return array();
+	}
+
+	$keys = array();
+	foreach ( salt_module_cpts() as $post_type ) {
+		$object = get_post_type_object( $post_type );
+		if ( ! $object instanceof WP_Post_Type || ! $object->has_archive || ! is_array( $object->rewrite ) ) {
+			continue;
+		}
+		$slug   = true === $object->has_archive ? $object->rewrite['slug'] : $object->has_archive;
+		$keys[] = ( $object->rewrite['with_front'] ? substr( $wp_rewrite->front, 1 ) : $wp_rewrite->root ) . $slug . '/?$';
+	}
+
+	return $keys;
+}
+
+/**
+ * Rebuild the stored rewrite rules when a module post type's are missing.
+ *
+ * The module post types register from the theme on init, so rules rebuilt
+ * where no theme loads leave them out: wp-admin/upgrade.php, after a core
+ * update, is one such request. Their addresses then answer 404 until the
+ * next flush. On the first request after, this rebuilds the rules before
+ * WordPress parses the address, so that request already resolves.
+ *
+ * At most one rebuild an hour (the transient): a filter that always drops
+ * a rule must not cost a rebuild and a database write on every request.
+ * Empty stored rules are left alone: WordPress rebuilds those itself.
+ *
+ * @return void
+ */
+function salt_repair_rewrite_rules(): void {
+	$rules = get_option( 'rewrite_rules' );
+	if ( ! is_array( $rules ) || array() === $rules ) {
+		return;
+	}
+
+	if ( array() === array_diff( salt_module_archive_rules(), array_keys( $rules ) ) || false !== get_transient( 'salt_rewrite_repair' ) ) {
+		return;
+	}
+
+	set_transient( 'salt_rewrite_repair', 1, HOUR_IN_SECONDS );
+	flush_rewrite_rules( false );
+}
+add_action( 'wp_loaded', 'salt_repair_rewrite_rules' );
+
+/**
+ * Rebuild the rewrite rules once a module post type is switched on or off.
+ *
+ * The request that saves a switch registered the post types under the old
+ * value, so its rules would be the old ones. Clearing the stored rules as
+ * it ends makes the next request rebuild them under the new value, as core
+ * does when the site language changes.
+ *
+ * @return void
+ */
+function salt_rewrite_rules_after_module_switch(): void {
+	add_action( 'shutdown', 'salt_clear_rewrite_rules' );
+}
+
+/**
+ * Clear the stored rewrite rules, so WordPress rebuilds them when next read.
+ *
+ * @return void
+ */
+function salt_clear_rewrite_rules(): void {
+	update_option( 'rewrite_rules', '' );
+}
+
+// The switches are ACF options: stored as options_module_{slug}.
+foreach ( array_keys( salt_module_cpts() ) as $salt_module_slug ) {
+	add_action( 'add_option_options_module_' . $salt_module_slug, 'salt_rewrite_rules_after_module_switch', 10, 0 );
+	add_action( 'update_option_options_module_' . $salt_module_slug, 'salt_rewrite_rules_after_module_switch', 10, 0 );
+	add_action( 'delete_option_options_module_' . $salt_module_slug, 'salt_rewrite_rules_after_module_switch', 10, 0 );
+}
+unset( $salt_module_slug );
