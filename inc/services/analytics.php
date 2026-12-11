@@ -42,10 +42,35 @@ function salt_analytics_posthog_hosts(): array {
 }
 
 /**
+ * Whether a configured provider loads for this visitor.
+ *
+ * With Site Settings → Integrations → "Skip logged-in editors" on, a visitor
+ * who can edit content (edit_posts: contributors and above, so the owner,
+ * the agency and editors) gets no analytics, so their visits stay out of the
+ * site's figures. Logged-in visitors without edit_posts (subscribers,
+ * customers) are real audience and still load it. Off by default: existing
+ * sites keep counting every visitor until the owner opts in.
+ *
+ * Every analytics output reads through the provider resolvers that call
+ * this, so a skipped visitor gets no script, no CSP origin and no analytics
+ * consent box. The `salt_analytics_active` filter (priority 20+) refines the
+ * verdict per provider, e.g. to skip every logged-in user; only a strict
+ * true loads, and it is never asked about an unconfigured provider.
+ *
+ * @param string $provider 'posthog' or 'ga4'.
+ * @return bool
+ */
+function salt_analytics_loads_for_visitor( string $provider ): bool {
+	$skip = true === (bool) salt_option( 'analytics_skip_logged_in' ) && current_user_can( 'edit_posts' );
+	return true === apply_filters( 'salt_analytics_active', ! $skip, $provider );
+}
+
+/**
  * Resolved PostHog client config, or null when the integration is inactive.
  *
  * Fail-closed: disabled toggle, missing key, or an unresolvable host all
- * yield null (misconfiguration logs — fail loud, ARCH05).
+ * yield null (misconfiguration logs — fail loud, ARCH05), as does a visitor
+ * salt_analytics_loads_for_visitor() skips.
  *
  * @return array{key:string,host:string,recording:bool}|null
  */
@@ -61,7 +86,7 @@ function salt_analytics_posthog_config(): ?array {
 	}
 
 	$host = salt_analytics_posthog_host();
-	if ( null === $host ) {
+	if ( null === $host || ! salt_analytics_loads_for_visitor( 'posthog' ) ) {
 		return null;
 	}
 
@@ -109,7 +134,8 @@ function salt_analytics_posthog_host(): ?string {
  * The validated GA4 measurement ID, or null when the integration is inactive.
  *
  * Validated on OUTPUT against ^G-[A-Z0-9]+$ — an invalid ID never reaches
- * markup, a URL, or the CSP (skip + log).
+ * markup, a URL, or the CSP (skip + log). Null too for a visitor
+ * salt_analytics_loads_for_visitor() skips.
  *
  * @return string|null
  */
@@ -124,11 +150,12 @@ function salt_analytics_ga4_id(): ?string {
 		return null;
 	}
 
-	return $ga4_id;
+	return salt_analytics_loads_for_visitor( 'ga4' ) ? $ga4_id : null;
 }
 
 /**
- * Which analytics providers are active on this request.
+ * Which analytics providers are active on this request, for this visitor
+ * (salt_analytics_loads_for_visitor()).
  *
  * @return array{posthog:bool,ga4:bool}
  */
