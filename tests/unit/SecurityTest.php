@@ -28,6 +28,18 @@ final class SecurityTest extends SaltTestCase {
 		$this->assertArrayNotHasKey( 'nonce', $other );
 	}
 
+	public function test_only_breezes_prefetch_settings_script_gets_the_csp_nonce(): void {
+		$stamped = salt_breeze_prefetch_script_nonce( array( 'id' => 'breeze-prefetch-js-extra' ) );
+		$file    = salt_breeze_prefetch_script_nonce( array( 'id' => 'breeze-prefetch-js-after' ) );
+		$other   = salt_breeze_prefetch_script_nonce( array( 'id' => 'some-plugin-js-extra' ) );
+		$no_id   = salt_breeze_prefetch_script_nonce( array( 'type' => 'text/javascript' ) );
+
+		$this->assertSame( salt_csp_nonce(), $stamped['nonce'] ?? null );
+		$this->assertArrayNotHasKey( 'nonce', $file );
+		$this->assertArrayNotHasKey( 'nonce', $other );
+		$this->assertArrayNotHasKey( 'nonce', $no_id );
+	}
+
 	public function test_only_core_speculation_rules_get_the_csp_nonce(): void {
 		$stamped = salt_speculation_rules_script_nonce( array( 'type' => 'speculationrules' ) );
 		$other   = salt_speculation_rules_script_nonce( array( 'type' => 'text/javascript' ) );

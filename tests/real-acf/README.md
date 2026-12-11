@@ -86,6 +86,8 @@ It needs:
 On first use it installs its own locked dependencies: WordPress 7.2 (`roots/wordpress-no-content`
 in `composer.json`, pinned exactly) and Playwright 1.65.1 with its headless Chromium
 (`package.json`). It reinstalls WordPress when the installed copy differs from `composer.lock`.
+Browser runs also download Breeze 2.6.7 from wordpress.org to `vendor/`, check its SHA-256 and
+unzip it into the site's plugins, inactive.
 
 Clients run the latest WordPress, and the theme must raise no deprecation on it. So before it
 builds the site, each run asks `api.wordpress.org/core/version-check/1.7/` for the latest release
@@ -165,6 +167,12 @@ and rerun on both PHP versions. Only `--offline` skips it, and the summary then 
    with JavaScript disabled, checks native radio arrows and wraparound, Tab/Shift+Tab focus,
    selected-panel visibility, stacked and unnamed sets, pagination gaps, image priority,
    empty and absent routes, and mobile overflow. `SALT_HARNESS_SCREENSHOTS` keeps these states.
+   **Breeze** (`php/breeze.php`, `breeze.mjs`): with Breeze, the plugin Cloudways installs on
+   every site, activated on its defaults, a page WordPress builds carries the theme's CSP;
+   Breeze's prefetch settings script carries the nonce; the browser refuses no script; and
+   hovering a link adds Breeze's prefetch with no JavaScript error. Breeze is deactivated
+   afterwards, and its page cache must be gone. Breeze's own `[Breeze Preload]` debug lines
+   do not fail a phase.
    **Design dials** (`php/dials.php`, `dials.mjs`): an administrator sees the four dials on
    Brand & Design as choices and saves one through the form; a page of cards, buttons and
    bands at each spacing renders as before with every dial unset; each non-default choice

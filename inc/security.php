@@ -9,8 +9,11 @@
  * printed. Once the page is complete, the CSP is sent again with that nonce
  * replaced by the hashes of the stamped elements (salt_send_page_csp()), so
  * a page cache that stores the header with the page stores no nonce for
- * later visitors to share. Sites that add plugins with inline scripts adjust
- * via the 'salt_csp_policy' filter (priority band 20+).
+ * later visitors to share. Of plugins' inline scripts, salt stamps only a few
+ * it vouches for (the WP Consent API's settings, core's speculation rules,
+ * Breeze's prefetch settings); sites that add plugins with other inline
+ * scripts adjust via the 'salt_csp_policy' filter (priority band 20+) or
+ * their child theme (docs/HOSTING.md).
  *
  * @package Salt
  */
@@ -244,6 +247,31 @@ function salt_speculation_rules_script_nonce( array $attributes ): array {
 	return $attributes;
 }
 add_filter( 'wp_inline_script_attributes', 'salt_speculation_rules_script_nonce' );
+
+/**
+ * Stamp the CSP nonce on Breeze's link-prefetch settings
+ * ('wp_inline_script_attributes'). Cloudways installs Breeze on every site
+ * with Preload Links on, and Breeze hands its settings (window.breeze_prefetch:
+ * the home URL and its own exclude list) to its prefetch script through
+ * wp_localize_script(), which WordPress prints as an inline script with the
+ * id breeze-prefetch-js-extra and no nonce. The CSP refused it, so every
+ * link hover threw. Salt stamps a host plugin's inline script by default
+ * only when the host installs the plugin on every site, WordPress prints
+ * the script through its script API and its text comes only from site
+ * settings (docs/HOSTING.md); anything else is the site's call. Only that
+ * id is stamped: any other inline script stays refused unless it carries
+ * the nonce itself.
+ *
+ * @param array<string,string|bool> $attributes The inline script's attributes.
+ * @return array<string,string|bool>
+ */
+function salt_breeze_prefetch_script_nonce( array $attributes ): array {
+	if ( 'breeze-prefetch-js-extra' === ( $attributes['id'] ?? '' ) ) {
+		$attributes['nonce'] = salt_csp_nonce();
+	}
+	return $attributes;
+}
+add_filter( 'wp_inline_script_attributes', 'salt_breeze_prefetch_script_nonce' );
 
 /**
  * Link core's stylesheets instead of inlining them ('styles_inline_size_limit').
