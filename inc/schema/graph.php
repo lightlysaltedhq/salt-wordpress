@@ -417,8 +417,21 @@ function salt_schema_wp_context(): array {
 	if ( is_singular() ) {
 		$page_url = (string) get_permalink();
 	} else {
+		// The view's own address: its path and only the query WordPress reads
+		// to choose the view (?post_type=work&paged=2 on plain permalinks, the
+		// search's q and page), never a visitor's ?utm_source=…, so every link
+		// to one archive gives it one #webpage @id.
 		$request  = isset( $_SERVER['REQUEST_URI'] ) ? esc_url_raw( wp_unslash( (string) $_SERVER['REQUEST_URI'] ) ) : '/';
-		$page_url = (string) home_url( $request );
+		$parts    = wp_parse_url( $request );
+		$query    = array();
+		$page_url = (string) home_url( is_array( $parts ) ? (string) ( $parts['path'] ?? '/' ) : '/' );
+		if ( is_array( $parts ) && isset( $parts['query'] ) ) {
+			parse_str( (string) $parts['query'], $query );
+			$query = array_filter( array_intersect_key( $query, array_flip( array_merge( salt_contact_public_query_vars(), array( 'q' ) ) ) ), 'is_scalar' );
+		}
+		if ( array() !== $query ) {
+			$page_url .= '?' . http_build_query( $query, '', '&', PHP_QUERY_RFC3986 );
+		}
 	}
 
 	$same_as = array_values(
