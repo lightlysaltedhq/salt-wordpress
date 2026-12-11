@@ -64,7 +64,10 @@ Consent + contact seams (v2 — see docs/PRIVACY-RESPONSIBILITIES.md):
 - Client-side: dispatch `salt:consent` / listen for `salt:contact-sent` and
   `salt:prefs-changed` (Display Preferences);
   `window.salt.track( name, props )` forwards custom events to both
-  analytics providers.
+  analytics providers. Salt already sends `contact_enquiry_sent`
+  (`{ section: 'contact' }`) to PostHog and GA4 on each
+  `salt:contact-sent`, under the same consent rules as its other events,
+  so a child theme does not need to send the enquiry itself.
 
 **Deliberately un-filterable** (security invariants):
 `salt_allowed_html()` (widening is a security-reviewed parent release,
