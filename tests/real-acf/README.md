@@ -250,7 +250,14 @@ and rerun on both PHP versions. Only `--offline` skips it, and the summary then 
    items search. The browser signs in as an Editor, saves a role, and checks it on the public page.
    Set `SALT_HARNESS_SCREENSHOTS` to an existing directory for pictures of those views; setting it
    with `--no-browser` runs just the focused profile browser check, not the full classic editor suite.
-9. Prints a summary, drops the database and removes the temporary directory, whether the run
+9. **Collection addresses after a core update.** `php/rewrite-repair.php` rebuilds the rewrite
+   rules with no theme loaded, as `wp-admin/upgrade.php` can after a core update
+   (`php/rewrite-step.php`), and checks that the next request for the services archive answers
+   200 and stores the theme's rules again, and that a service and a case study answer 200. With
+   `site/salt-harness-rewrite.php` dropping the archive's rule on every request, five requests
+   must rebuild and write the rules once, not five times. Switching the service module off
+   must remove its rules, and switching it on must restore them.
+10. Prints a summary, drops the database and removes the temporary directory, whether the run
    passed, failed or was interrupted.
 
 ## Reading the re-save diff

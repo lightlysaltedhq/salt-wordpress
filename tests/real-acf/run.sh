@@ -339,6 +339,8 @@ else
 fi
 # Last: these tests switch the site to pretty permalinks and enable its public sitemap.
 phase "public profiles, native credits, permissions and picker over HTTP" "$PHP" "$HERE/php/profiles.php"
+# After profiles, which turns pretty permalinks on.
+phase "collection addresses survive rules rebuilt without the theme (as after a core update)" "$PHP" "$HERE/php/rewrite-repair.php"
 if [ "$BROWSER" = 1 ] || [ -n "${SALT_HARNESS_SCREENSHOTS:-}" ]; then
 	phase "profile editorial form in Chromium" node "$HERE/profile-screenshots.mjs"
 fi
