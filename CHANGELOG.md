@@ -11,6 +11,19 @@ markup granularity (cross-reference your site's override manifest).
 
 ## [Unreleased]
 
+### Added
+
+- **`contact_enquiry_sent` analytics event.** Salt sends it to PostHog and GA4 once for each
+  contact form send that arrives, under the same consent rules as its other events, so child
+  themes no longer need to send it themselves (ID-4420).
+
+### Changed
+
+- **A warning for `'unsafe-inline'`.** A child whose `salt_csp_policy` filter adds
+  `'unsafe-inline'` to a script or style directive keeps it, but since 6.1.0 it takes effect
+  on pages with no Salt inline element of that kind, so Salt logs a warning naming the
+  directive, at most once a request (ID-4067).
+
 ## [6.1.0] — 2026-12-11
 
 MINOR per RELEASE-POLICY: one new setting and one new filter (analytics for logged-in
