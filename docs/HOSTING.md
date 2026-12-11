@@ -82,6 +82,11 @@ Salt needs no cache setting, but check these four things on a cached site:
   settings (below). A stamped script's hash joins the policy, so it keeps working in
   cached copies.
 
+If a `salt_csp_policy` filter adds `'unsafe-inline'` to `script-src`, `script-src-elem`,
+`style-src` or `style-src-elem`, Salt keeps it but logs a warning naming the directive, once
+per request, because with no nonce in the page's policy it allows every inline script or
+style on pages where Salt printed none of that kind.
+
 # A host plugin's inline scripts
 
 Some hosts install a plugin on every site, and some of those plugins print inline scripts.

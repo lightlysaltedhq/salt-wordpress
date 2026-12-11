@@ -92,6 +92,7 @@ function salt_security_headers( ?string $page = null ): array {
 	);
 
 	$csp = (string) apply_filters( 'salt_csp_policy', $csp );
+	salt_csp_warn_unsafe_inline( $csp );
 
 	if ( null !== $page ) {
 		$hashes     = salt_csp_page_hashes( $page );
@@ -127,6 +128,37 @@ function salt_security_headers( ?string $page = null ): array {
 		'Referrer-Policy'         => 'strict-origin-when-cross-origin',
 		'Permissions-Policy'      => 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
 	);
+}
+
+/**
+ * Warn, at most once a request, when a 'salt_csp_policy' filter puts
+ * 'unsafe-inline' in a script or style directive. It is kept: a site may
+ * choose it. But a finished page's policy carries no nonce
+ * (salt_security_headers()), and a browser ignores 'unsafe-inline' only
+ * beside a nonce or hash, so on a page with no Salt inline element of that
+ * kind it takes effect and allows every inline script or style there.
+ *
+ * @param string $csp The filtered policy.
+ * @return void
+ */
+function salt_csp_warn_unsafe_inline( string $csp ): void {
+	static $warned = false;
+	if ( $warned ) {
+		return;
+	}
+
+	$found = array();
+	foreach ( explode( ';', strtolower( $csp ) ) as $directive ) {
+		$sources = preg_split( '/\s+/', trim( $directive ), -1, PREG_SPLIT_NO_EMPTY );
+		if ( $sources && in_array( $sources[0], array( 'script-src', 'script-src-elem', 'style-src', 'style-src-elem' ), true ) && in_array( "'unsafe-inline'", $sources, true ) ) {
+			$found[] = $sources[0];
+		}
+	}
+
+	if ( $found ) {
+		$warned = true;
+		salt_log( sprintf( "salt_csp_policy: 'unsafe-inline' in %s. Kept, but on pages with no Salt inline element of that kind it allows every inline script or style, since the page's policy carries no nonce.", implode( ', ', array_unique( $found ) ) ) );
+	}
 }
 
 /**
