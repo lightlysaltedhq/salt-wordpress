@@ -378,8 +378,34 @@ function salt_schema_graph( array $context ): array {
 
 	return array(
 		'@context' => 'https://schema.org',
-		'@graph'   => $graph,
+		'@graph'   => array_map( 'salt_schema_plain_text', $graph ),
 	);
+}
+
+/**
+ * Decode HTML entities in a node's plain-text properties, at any depth.
+ *
+ * WordPress hands the graph display-ready text: wp_get_document_title() and
+ * get_the_title() are texturised ("&#8211;") and the site and term names are
+ * stored escaped ("&amp;"). JSON-LD is not HTML, so search engines would show
+ * the entities. Only name-like keys are decoded: an FAQ Answer's text is HTML,
+ * where an entity is meant.
+ *
+ * @param mixed $value A node, or a value within one.
+ * @return mixed
+ */
+function salt_schema_plain_text( $value ) {
+	if ( ! is_array( $value ) ) {
+		return $value;
+	}
+	foreach ( $value as $key => $item ) {
+		if ( is_string( $item ) && in_array( $key, array( 'name', 'headline', 'description', 'legalName', 'alternateName', 'jobTitle', 'articleSection' ), true ) ) {
+			$value[ $key ] = html_entity_decode( $item, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		} else {
+			$value[ $key ] = salt_schema_plain_text( $item );
+		}
+	}
+	return $value;
 }
 
 // ---------------------------------------------------------------------------
@@ -495,16 +521,15 @@ function salt_schema_render( ?array $context = null ): void {
 		return;
 	}
 
-	$json = wp_json_encode( salt_schema_graph( $context ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+	// JSON_HEX_TAG writes every < and > as \u003C/\u003E, so no text (decoded
+	// titles included) can close the script element or open a nested one.
+	$json = wp_json_encode( salt_schema_graph( $context ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG );
 	if ( ! is_string( $json ) ) {
 		salt_log( 'schema: wp_json_encode failed — graph not emitted.' );
 		return;
 	}
 
-	// Defuse </script> break-out; "<\/" decodes to the identical "</" string.
-	$json = str_replace( '</', '<\/', $json );
-
-	echo '<script type="application/ld+json">' . $json . '</script>' . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON built by wp_json_encode with </ defused above; HTML-escaping would corrupt the JSON-LD payload.
+	echo '<script type="application/ld+json">' . $json . '</script>' . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON built by wp_json_encode with JSON_HEX_TAG; HTML-escaping would corrupt the JSON-LD payload.
 }
 
 /**

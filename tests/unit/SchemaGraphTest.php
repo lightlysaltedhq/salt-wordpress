@@ -599,7 +599,7 @@ final class SchemaGraphTest extends SaltTestCase {
 		salt_schema_add(
 			array(
 				'@type' => 'Service',
-				'name'  => 'Bad</script><script>alert(1)</script>',
+				'name'  => 'Bad<!--<script></script><script>alert(1)</script>',
 			)
 		);
 
@@ -610,10 +610,80 @@ final class SchemaGraphTest extends SaltTestCase {
 		$this->assertSame( 1, substr_count( $html, '</script>' ), 'Only the wrapper close tag may appear literally.' );
 
 		preg_match( '#^<script type="application/ld\+json">(.*)</script>\n$#s', $html, $matches );
+		$this->assertStringNotContainsString( '<', $matches[1], 'No literal < may reach the script element (<!--<script would swallow the close tag).' );
 		$decoded = json_decode( $matches[1], true );
 		$this->assertIsArray( $decoded, 'Defused JSON must stay valid.' );
 		$service = array_values( array_filter( $decoded['@graph'], static fn( array $n ): bool => 'Service' === $n['@type'] ) )[0];
-		$this->assertSame( 'Bad</script><script>alert(1)</script>', $service['name'], 'Defusing must not change decoded values.' );
+		$this->assertSame( 'Bad<!--<script></script><script>alert(1)</script>', $service['name'], 'Defusing must not change decoded values.' );
+	}
+
+	public function test_render_emits_title_text_as_plain_text_not_html_entities(): void {
+		salt_schema_add(
+			array(
+				'@type'    => 'BlogPosting',
+				'@id'      => self::PAGE . '#article',
+				'headline' => 'Rock &#8217;n&#8217; roll &lt;b&gt; &#8220;live&#8221;',
+				'author'   => array(
+					'@type' => 'Person',
+					'name'  => 'Jo O&#8217;Neil',
+				),
+			)
+		);
+		salt_schema_add(
+			array(
+				'@type'      => 'FAQPage',
+				'mainEntity' => array(
+					array(
+						'@type'          => 'Question',
+						'name'           => 'Fish &amp; chips?',
+						'acceptedAnswer' => array(
+							'@type' => 'Answer',
+							'text'  => '<p>Write &lt;b&gt; for bold.</p>',
+						),
+					),
+				),
+			)
+		);
+
+		ob_start();
+		salt_schema_render(
+			$this->context(
+				array(
+					'page_title'  => 'About &#8211; Example &amp; Co',
+					'site_name'   => 'Example &amp; Co',
+					'org'         => array(
+						'name'       => 'Example &amp; Co',
+						'legal_name' => 'Example &amp; Co Ltd',
+					),
+					'breadcrumbs' => array(
+						array(
+							'name' => 'Home',
+							'url'  => self::HOME . '/',
+						),
+						array(
+							'name' => 'Q&amp;A &#8211; Help',
+							'url'  => self::PAGE,
+						),
+					),
+				)
+			)
+		);
+		$html = (string) ob_get_clean();
+
+		preg_match( '#^<script type="application/ld\+json">(.*)</script>\n$#s', $html, $matches );
+		$this->assertStringNotContainsString( '&#', $matches[1] );
+		$graph = array_column( json_decode( $matches[1], true )['@graph'], null, '@type' );
+
+		$this->assertSame( 'About – Example & Co', $graph['WebPage']['name'] );
+		$this->assertSame( 'Example & Co', $graph['WebSite']['name'] );
+		$this->assertSame( 'Example & Co', $graph['Organization']['name'] );
+		$this->assertSame( 'Example & Co Ltd', $graph['Organization']['legalName'] );
+		$this->assertSame( 'Q&A – Help', $graph['BreadcrumbList']['itemListElement'][1]['name'] );
+		$this->assertSame( 'Rock ’n’ roll <b> “live”', $graph['BlogPosting']['headline'] );
+		$this->assertSame( 'Jo O’Neil', $graph['BlogPosting']['author']['name'] );
+		$question = $graph['FAQPage']['mainEntity'][0];
+		$this->assertSame( 'Fish & chips?', $question['name'] );
+		$this->assertSame( '<p>Write &lt;b&gt; for bold.</p>', $question['acceptedAnswer']['text'], 'An Answer is HTML: its entities stay.' );
 	}
 
 	public function test_wp_context_builder_reads_options_and_conditionals(): void {
