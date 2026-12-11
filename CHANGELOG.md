@@ -80,6 +80,10 @@ editors), with fixes found on live sites and behind host caches. Conforms to
 - A child that unhooks `salt_send_security_headers` from `send_headers`, to drop Salt's CSP
   or send its own, still gets none from Salt: the finished page's policy is sent only where
   Salt sent the first one.
+- An external script or stylesheet that a child allowed only by stamping it with the nonce
+  stops loading on buffered pages: the nonce is replaced by the hashes of inline elements,
+  and those cover nothing with a `src`. Add its origin in `salt_csp_policy` instead, as Salt
+  does for GA4 and PostHog.
 
 ## [6.0.1] — 2026-11-27
 
