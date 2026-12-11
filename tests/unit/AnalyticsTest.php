@@ -303,25 +303,83 @@ final class AnalyticsTest extends SaltTestCase {
 		);
 	}
 
-	public function test_posthog_csp_appends_only_the_configured_ingestion_origin(): void {
+	/**
+	 * Host settings => the script-src and connect-src additions posthog-js
+	 * 1.396 needs: its RequestRouter loads /array/{key}/config.js and
+	 * /static/* bundles from {region}-assets.i.posthog.com for a Cloud
+	 * api_host and from the api_host itself for anything else, and falls back
+	 * to fetching /array/{key}/config when the script yields no config.
+	 *
+	 * @return array<string,array{0:array<string,string>,1:string,2:string}>
+	 */
+	public static function posthog_csp_matrix(): array {
+		return array(
+			'eu cloud'                                 => array(
+				array( 'posthog_host' => 'eu' ),
+				'https://eu-assets.i.posthog.com/static/ https://eu-assets.i.posthog.com/array/phc_x/config.js',
+				'https://eu.i.posthog.com https://eu-assets.i.posthog.com/array/phc_x/config',
+			),
+			'us cloud'                                 => array(
+				array( 'posthog_host' => 'us' ),
+				'https://us-assets.i.posthog.com/static/ https://us-assets.i.posthog.com/array/phc_x/config.js',
+				'https://us.i.posthog.com https://us-assets.i.posthog.com/array/phc_x/config',
+			),
+			'reverse proxy with a path'                => array(
+				array(
+					'posthog_host'        => 'custom',
+					'posthog_host_custom' => 'https://ph.example.com:8443/ingest',
+				),
+				'https://ph.example.com:8443/ingest/static/ https://ph.example.com:8443/ingest/array/phc_x/config.js',
+				'https://ph.example.com:8443',
+			),
+			'custom host posthog-js reads as eu cloud' => array(
+				array(
+					'posthog_host'        => 'custom',
+					'posthog_host_custom' => 'https://eu.posthog.com',
+				),
+				'https://eu-assets.i.posthog.com/static/ https://eu-assets.i.posthog.com/array/phc_x/config.js',
+				'https://eu.posthog.com https://eu.i.posthog.com https://eu-assets.i.posthog.com/array/phc_x/config',
+			),
+			'proxy path cannot split the policy'       => array(
+				array(
+					'posthog_host'        => 'custom',
+					'posthog_host_custom' => 'https://ph.example.com/a;b c',
+				),
+				'https://ph.example.com/a%3Bb%20c/static/ https://ph.example.com/a%3Bb%20c/array/phc_x/config.js',
+				'https://ph.example.com',
+			),
+		);
+	}
+
+	/**
+	 * Regression: with only connect-src extended, script-src refused
+	 * posthog-js's config.js (and would refuse the session recorder) on every
+	 * page.
+	 *
+	 * @param array<string,string> $host_fields Host option fields.
+	 * @param string               $script      Expected script-src additions.
+	 * @param string               $connect     Expected connect-src additions.
+	 */
+	#[DataProvider( 'posthog_csp_matrix' )]
+	public function test_posthog_csp_allows_exactly_where_posthog_js_loads_from( array $host_fields, string $script, string $connect ): void {
 		$this->set_options(
-			array(
-				'posthog_enabled'     => 1,
-				'posthog_key'         => 'phc_x',
-				'posthog_host'        => 'custom',
-				'posthog_host_custom' => 'https://ph.example.com:8443/ingest',
+			array_merge(
+				array(
+					'posthog_enabled' => 1,
+					'posthog_key'     => 'phc_x',
+				),
+				$host_fields
 			)
 		);
 
 		$this->assertSame(
 			"default-src 'self'; "
-			. "script-src 'self'; "
+			. "script-src 'self' {$script}; "
 			. "style-src 'self'; "
 			. "img-src 'self' data:; "
-			. "connect-src 'self' https://ph.example.com:8443; "
+			. "connect-src 'self' {$connect}; "
 			. "object-src 'none'",
-			salt_analytics_posthog_csp( $this->base_csp() ),
-			'PostHog is first-party bundled: connect-src gains the ingestion origin ONLY (no script-src change).'
+			salt_analytics_posthog_csp( $this->base_csp() )
 		);
 	}
 

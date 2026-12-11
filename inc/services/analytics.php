@@ -9,8 +9,10 @@
  * - GA4 loads gtag.js with Consent Mode v2 defaults DENIED for all four
  *   storage signals BEFORE the tag loads (Advanced mode: cookieless pings
  *   until the CMP updates via gtag('consent','update',…)).
- * - PostHog is bundled first-party (no CDN — the posthog-js library ships
- *   inside assets/dist/analytics/posthog.*.js) and inits with
+ * - PostHog is bundled first-party (the posthog-js library ships inside
+ *   assets/dist/analytics/posthog.*.js; at runtime it fetches only its remote
+ *   config script and on-demand bundles such as the session recorder from
+ *   PostHog's assets host — see salt_analytics_posthog_csp()) and inits with
  *   cookieless_mode 'on_reject': until the visitor grants 'statistics' it
  *   runs cookieless. NOTE: cookieless_mode 'on_reject' requires "Cookieless
  *   server hash mode" enabled in the PostHog project settings (also noted in
@@ -300,9 +302,84 @@ function salt_analytics_ga4_csp( string $csp ): string {
 add_filter( 'salt_csp_policy', 'salt_analytics_ga4_csp' );
 
 /**
- * CSP extension for PostHog ('salt_csp_policy', priority 10) — the bundle is
- * first-party, so only the configured ingestion origin joins connect-src,
- * only while PostHog is active.
+ * Where posthog-js sends events and loads its scripts from for an api_host.
+ *
+ * Mirrors RequestRouter in the pinned posthog-js (1.396): an api_host that
+ * its region pattern recognises as PostHog Cloud sends events to
+ * {region}.i.posthog.com and loads scripts from {region}-assets.i.posthog.com;
+ * any other host (a reverse proxy) serves both under the api_host itself.
+ * Re-check this against posthog-js when it is upgraded.
+ *
+ * @param string $api_host The configured api_host.
+ * @return array{api:string,assets:string} Base URLs without trailing slash.
+ */
+function salt_analytics_posthog_endpoints( string $api_host ): array {
+	$api_host = rtrim( trim( $api_host ), '/' );
+	if ( 'https://app.posthog.com' === $api_host ) {
+		$api_host = 'https://us.i.posthog.com';
+	}
+
+	$regions = array(
+		'us' => '(app|us|us-assets)',
+		'eu' => '(eu|eu-assets)',
+	);
+	foreach ( $regions as $region => $subdomain ) {
+		if ( 1 === preg_match( '#https://' . $subdomain . '(\.i)?\.posthog\.com#i', $api_host ) ) {
+			return array(
+				'api'    => 'https://' . $region . '.i.posthog.com',
+				'assets' => 'https://' . $region . '-assets.i.posthog.com',
+			);
+		}
+	}
+
+	return array(
+		'api'    => $api_host,
+		'assets' => $api_host,
+	);
+}
+
+/**
+ * A CSP source for a base URL's origin, or for a path under it
+ * (module-internal helper).
+ *
+ * Every path segment is percent-encoded, so a custom host's path can never
+ * inject a separator (space, ';' or ',') into the policy; CSP decodes both
+ * sides before matching, so the encoding does not change what matches.
+ *
+ * @param string      $base Base URL (scheme, host, optional port and path).
+ * @param string|null $path Null for the origin alone; otherwise a path to
+ *                          append to the base's path (a trailing '/' makes
+ *                          it a prefix).
+ * @return string|null Null when the base has no scheme or host.
+ */
+function salt_analytics_csp_source( string $base, ?string $path = null ): ?string {
+	$scheme = wp_parse_url( $base, PHP_URL_SCHEME );
+	$host   = wp_parse_url( $base, PHP_URL_HOST );
+	$port   = wp_parse_url( $base, PHP_URL_PORT );
+
+	if ( ! is_string( $scheme ) || ! is_string( $host ) || '' === $host ) {
+		return null;
+	}
+
+	$origin = $scheme . '://' . $host . ( is_int( $port ) ? ':' . $port : '' );
+	if ( null === $path ) {
+		return $origin;
+	}
+
+	$full = rtrim( (string) wp_parse_url( $base, PHP_URL_PATH ), '/' ) . $path;
+
+	return $origin . implode( '/', array_map( static fn( string $segment ): string => rawurlencode( rawurldecode( $segment ) ), explode( '/', $full ) ) );
+}
+
+/**
+ * CSP extension for PostHog ('salt_csp_policy', priority 10), only while
+ * PostHog is active.
+ *
+ * The library is bundled first-party, but at runtime it loads this project's
+ * remote config script (/array/{key}/config.js, with a JSON fallback at
+ * /array/{key}/config) and on-demand bundles such as the session recorder
+ * (/static/…) from its assets host. script-src gains exactly those paths;
+ * connect-src gains the ingestion origin(s) and the JSON fallback.
  *
  * @param string $csp Composed policy.
  * @return string
@@ -313,16 +390,35 @@ function salt_analytics_posthog_csp( string $csp ): string {
 		return $csp;
 	}
 
-	$scheme = wp_parse_url( $config['host'], PHP_URL_SCHEME );
-	$host   = wp_parse_url( $config['host'], PHP_URL_HOST );
-	$port   = wp_parse_url( $config['host'], PHP_URL_PORT );
-
-	if ( ! is_string( $scheme ) || ! is_string( $host ) || '' === $host ) {
+	$endpoints = salt_analytics_posthog_endpoints( $config['host'] );
+	if ( null === salt_analytics_csp_source( $endpoints['assets'] ) ) {
 		return $csp; // Unreachable after config validation; fail closed anyway.
 	}
+	$remote_config = '/array/' . $config['key'] . '/config';
 
-	$origin = $scheme . '://' . $host . ( is_int( $port ) ? ':' . $port : '' );
+	// posthog-js sends feature-flag requests to the api_host as configured,
+	// even when it resolves a Cloud region for everything else.
+	$connect = array_values(
+		array_unique(
+			array(
+				(string) salt_analytics_csp_source( $config['host'] ),
+				(string) salt_analytics_csp_source( $endpoints['api'] ),
+			)
+		)
+	);
+	if ( ! in_array( salt_analytics_csp_source( $endpoints['assets'] ), $connect, true ) ) {
+		$connect[] = (string) salt_analytics_csp_source( $endpoints['assets'], $remote_config );
+	}
 
-	return salt_analytics_csp_append( $csp, array( 'connect-src' => array( $origin ) ) );
+	return salt_analytics_csp_append(
+		$csp,
+		array(
+			'script-src'  => array(
+				(string) salt_analytics_csp_source( $endpoints['assets'], '/static/' ),
+				(string) salt_analytics_csp_source( $endpoints['assets'], $remote_config . '.js' ),
+			),
+			'connect-src' => $connect,
+		)
+	);
 }
 add_filter( 'salt_csp_policy', 'salt_analytics_posthog_csp' );
