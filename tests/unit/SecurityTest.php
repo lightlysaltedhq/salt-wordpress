@@ -8,6 +8,7 @@
 
 declare(strict_types=1);
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 
@@ -93,6 +94,59 @@ final class SecurityTest extends SaltTestCase {
 		add_filter( 'salt_csp_policy', static fn( string $csp ): string => $csp . '; report-uri /csp', 20 );
 
 		$this->assertStringContainsString( 'report-uri /csp', salt_security_headers()['Content-Security-Policy'] );
+	}
+
+	/**
+	 * The policies a site's filter may send, each with 'unsafe-inline' in one
+	 * script or style directive: added to a stock one, or in one it adds.
+	 *
+	 * @return array<string,array{string,string}> Directive => [policy addition, directive].
+	 */
+	public static function unsafe_inline_directives(): array {
+		return array(
+			'script-src'      => array( "script-src 'self' 'unsafe-inline'", 'script-src' ),
+			'script-src-elem' => array( "script-src-elem 'self' 'unsafe-inline'", 'script-src-elem' ),
+			'style-src'       => array( "style-src 'self' 'UNSAFE-INLINE'", 'style-src' ),
+			'style-src-elem'  => array( "style-src-elem 'self' 'unsafe-inline'", 'style-src-elem' ),
+		);
+	}
+
+	/**
+	 * 'unsafe-inline' in a script or style directive is kept, and logged once
+	 * a request, naming the directive: the policy is built twice a request
+	 * (for its headers, then for the finished page). Separate process: the warning
+	 * is once per process.
+	 *
+	 * @param string $addition  The directive the site's filter adds.
+	 * @param string $directive Its name.
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	#[DataProvider( 'unsafe_inline_directives' )]
+	public function test_unsafe_inline_in_a_script_or_style_directive_is_kept_and_logged_once( string $addition, string $directive ): void {
+		add_filter( 'salt_csp_policy', static fn( string $csp ): string => $addition . '; ' . $csp, 20 );
+
+		$csp = salt_security_headers()['Content-Security-Policy'];
+		salt_security_headers();
+
+		$this->assertStringContainsString( $addition, $csp, 'The policy is kept.' );
+		$this->assertCount( 1, $this->logs(), implode( ' | ', $this->logs() ) );
+		$this->assertStringContainsString( "'unsafe-inline' in {$directive}.", $this->logs()[0] );
+	}
+
+	/**
+	 * The stock policy logs nothing: its style-src-attr carries
+	 * 'unsafe-hashes', which is not 'unsafe-inline'. Separate process, so an
+	 * earlier warning cannot hide one here.
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_stock_policy_logs_no_unsafe_inline_warning(): void {
+		$csp = salt_security_headers()['Content-Security-Policy'];
+		salt_security_headers();
+
+		$this->assertStringContainsString( "'unsafe-hashes'", $csp );
+		$this->assertSame( array(), $this->logs() );
 	}
 
 	// -----------------------------------------------------------------------
