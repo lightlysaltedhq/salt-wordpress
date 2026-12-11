@@ -77,6 +77,9 @@ editors), with fixes found on live sites and behind host caches. Conforms to
 - A child's `salt_csp_policy` filter keeps working; it runs before the nonce is swapped for
   hashes. A child that adds `'unsafe-inline'` should know it now takes effect on pages with
   no Salt inline element of that kind.
+- A child that unhooks `salt_send_security_headers` from `send_headers`, to drop Salt's CSP
+  or send its own, still gets none from Salt: the finished page's policy is sent only where
+  Salt sent the first one.
 
 ## [6.0.1] — 2026-11-27
 

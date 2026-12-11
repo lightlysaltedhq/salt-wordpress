@@ -171,8 +171,29 @@ function salt_send_security_headers(): void {
 	foreach ( salt_security_headers() as $name => $value ) {
 		header( $name . ': ' . $value );
 	}
+	salt_csp_sent( true );
 }
 add_action( 'send_headers', 'salt_send_security_headers' );
+
+/**
+ * Whether salt_send_security_headers() sent Salt's CSP in this request.
+ *
+ * salt_send_page_csp() only replaces a policy Salt sent. A child that
+ * unhooks salt_send_security_headers() to drop the CSP or send its own
+ * (a report-only trial, say) must not get an enforcing one at the end.
+ *
+ * @param bool|null $sent True to record that it was sent; null to read.
+ * @return bool
+ */
+function salt_csp_sent( ?bool $sent = null ): bool {
+	static $was_sent = false;
+
+	if ( null !== $sent ) {
+		$was_sent = $sent;
+	}
+
+	return $was_sent;
+}
 
 /**
  * Send the CSP again for the finished page, with the nonce replaced by its
@@ -181,13 +202,14 @@ add_action( 'send_headers', 'salt_send_security_headers' );
  * nonce policy salt_send_security_headers() sent, so the policy a page
  * cache stores with the page is the same for every render of it, and the
  * nonce attributes left in the HTML allow nothing. Where WordPress does not
- * buffer the template, the nonce policy stands.
+ * buffer the template, the nonce policy stands. Where Salt did not send the
+ * nonce policy (salt_csp_sent()), nothing is sent here either.
  *
  * @param string $page The finished page's HTML.
  * @return void
  */
 function salt_send_page_csp( string $page ): void {
-	if ( is_admin() || headers_sent() ) {
+	if ( is_admin() || headers_sent() || ! salt_csp_sent() ) {
 		return;
 	}
 
