@@ -41,7 +41,10 @@ That environment variable is read only by the disposable site's MU plugin; it
 disables the guard even for the guarded probe, which must now fail.
 
 `--limits` runs just the ID-3971 phases (outside ACF PHP writes, the core REST
-post/page routes and the classic editor in Chromium). Set `SALT_HARNESS_SCREENSHOTS`
+post/page routes and the classic editor in Chromium). They include ID-4362: a service with no
+benefits and a case study with no results or gallery save and publish through `update_field()`,
+core REST (switched on for those post types, which Salt keeps off REST), Quick Edit and the
+editor, which shows each list's count at 0. Set `SALT_HARNESS_SCREENSHOTS`
 to a directory to keep the rendered states. ACF's PHP row helpers return success
 even if an update filter returns an error: importers should catch `DomainException`
 and report its message. Salt does not expose its generated groups through the ACF

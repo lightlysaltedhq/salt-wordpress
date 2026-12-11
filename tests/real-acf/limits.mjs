@@ -72,6 +72,33 @@ try {
 	await edit('work');
 	assert.equal(await field('collection_case_studies_gallery').locator('.salt-character-count__number').textContent(), '25 / 24');
 	console.log('PASS gallery and relationship counts include all picks; published service renders the thirteenth benefit');
+	// ID-4362: a list's minimum of one holds only once it has a row.
+	for (const [name, type] of [['emptyServiceQuick', 'service'], ['emptyWorkQuick', 'work']]) {
+		await page.goto(`${url}/wp-admin/edit.php?post_type=${type}&s=${name}`);
+		const row = page.locator(`#post-${ids[name]}`);
+		await row.hover();
+		await row.locator('button.editinline').click();
+		const form = page.locator(`#edit-${ids[name]}`);
+		await form.locator('select[name="_status"]').selectOption('publish');
+		const [response] = await Promise.all([
+			page.waitForResponse((r) => r.url().includes('admin-ajax.php') && (r.request().postData() ?? '').includes('action=inline-save')),
+			form.locator('button.save').click(),
+		]);
+		assert.equal(meta(name).status, 'publish', `${name}: ${(await response.text()).slice(0, 300)}`);
+	}
+	console.log('PASS Quick Edit publishes a service and a case study that never had a benefit, result or image');
+	for (const [name, lists] of [['emptyService', [['collection_services_benefits', 12]]], ['emptyWork', [['collection_case_studies_results', 6], ['collection_case_studies_gallery', 24]]]]) {
+		await edit(name);
+		for (const [key, target] of lists) {
+			const list = field(key);
+			assert.equal(await list.locator('.salt-character-count__number').first().textContent(), `0 / ${target}`, key);
+			assert.equal(await list.locator('.acf-row:not(.acf-clone)').count(), 0, `${key}: no blank row`);
+			await shot(list, `empty-${key}`);
+		}
+		await save('#publish');
+		assert.equal(meta(name).status, 'publish', name);
+	}
+	console.log('PASS the editor shows empty benefits, results and gallery as 0 against their targets, with no blank row, and publishes them');
 	await edit('page');
 	const intro = field('faq_intro');
 	assert.equal(await intro.locator('.salt-character-count__number').textContent(), '301 / 300');
