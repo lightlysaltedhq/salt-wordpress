@@ -464,6 +464,144 @@ final class AnalyticsTest extends SaltTestCase {
 	}
 
 	// -----------------------------------------------------------------------
+	// "Skip logged-in editors" (ID-4388).
+	// -----------------------------------------------------------------------
+
+	/**
+	 * Configure both providers, with the skip option set as given.
+	 *
+	 * @param bool $skip The analytics_skip_logged_in option.
+	 * @return void
+	 */
+	private function set_both_providers( bool $skip ): void {
+		$this->set_options(
+			array(
+				'analytics_skip_logged_in' => $skip ? 1 : 0,
+				'posthog_enabled'          => 1,
+				'posthog_key'              => 'phc_testkey123',
+				'posthog_host'             => 'eu',
+				'ga4_enabled'              => 1,
+				'ga4_id'                   => 'G-ABC123',
+			)
+		);
+	}
+
+	/**
+	 * Option × visitor → whether analytics loads.
+	 *
+	 * @return array<string,array{bool,bool,string[],bool}>
+	 */
+	public static function skip_logged_in_cases(): array {
+		return array(
+			'on, editor'         => array( true, true, array( 'edit_posts' ), false ),
+			'on, administrator'  => array( true, true, array( 'edit_posts', 'manage_options' ), false ),
+			'on, subscriber'     => array( true, true, array( 'read' ), true ),
+			'on, logged out'     => array( true, false, array(), true ),
+			'off, editor'        => array( false, true, array( 'edit_posts' ), true ),
+			'off, administrator' => array( false, true, array( 'edit_posts', 'manage_options' ), true ),
+			'off, logged out'    => array( false, false, array(), true ),
+		);
+	}
+
+	/**
+	 * The option skips both providers for users who can edit, and only them.
+	 *
+	 * @param bool     $skip      Option value.
+	 * @param bool     $logged_in Visitor logged in.
+	 * @param string[] $caps      Visitor capabilities.
+	 * @param bool     $loads     Expected: analytics loads.
+	 * @return void
+	 */
+	#[DataProvider( 'skip_logged_in_cases' )]
+	public function test_skip_logged_in_option_contract( bool $skip, bool $logged_in, array $caps, bool $loads ): void {
+		$this->set_both_providers( $skip );
+		$GLOBALS['salt_test_user'] = array(
+			'logged_in' => $logged_in,
+			'caps'      => $caps,
+		);
+
+		$this->assertSame(
+			array(
+				'posthog' => $loads,
+				'ga4'     => $loads,
+			),
+			salt_analytics_active()
+		);
+		$this->assertSame( $loads ? array( 'analytics' ) : array(), salt_consent_categories_in_use() );
+		$this->assertSame( array(), $this->logs(), 'Skipping a visitor is not a misconfiguration.' );
+	}
+
+	public function test_skipped_editor_page_carries_no_script_csp_source_or_consent_box(): void {
+		$this->set_both_providers( true );
+		$GLOBALS['salt_test_user'] = array(
+			'logged_in' => true,
+			'caps'      => array( 'edit_posts' ),
+		);
+
+		ob_start();
+		salt_output_ga4_snippet();
+		salt_output_posthog_config();
+		$this->assertSame( '', ob_get_clean(), 'No GA4 snippet or PostHog config for a skipped editor.' );
+
+		salt_analytics_enqueue();
+		$this->assertSame( array(), $GLOBALS['salt_test_enqueued']['scripts'], 'No analytics bundle, consent or events script.' );
+
+		$csp = $this->base_csp();
+		$this->assertSame( $csp, salt_analytics_ga4_csp( $csp ), 'No Google origins in the CSP.' );
+		$this->assertSame( $csp, salt_analytics_posthog_csp( $csp ), 'No PostHog origin in the CSP.' );
+
+		$this->assertSame( array(), salt_consent_groups(), 'No statistics box when analytics is the only integration.' );
+	}
+
+	public function test_active_filter_refines_per_provider_but_cannot_enable_an_unconfigured_one(): void {
+		$this->set_options(
+			array(
+				'posthog_enabled' => 1,
+				'posthog_key'     => 'phc_testkey123',
+			)
+		);
+		$GLOBALS['salt_test_user'] = array(
+			'logged_in' => true,
+			'caps'      => array( 'read' ),
+		);
+
+		// A child skipping every logged-in user, with the option off.
+		$asked = array();
+		add_filter(
+			'salt_analytics_active',
+			static function ( $active, string $provider ) use ( &$asked ) {
+				$asked[] = array( $active, $provider );
+				return 'ga4' === $provider ? true : ! is_user_logged_in();
+			},
+			20,
+			2
+		);
+
+		$this->assertSame(
+			array(
+				'posthog' => false,
+				'ga4'     => false,
+			),
+			salt_analytics_active(),
+			'The filter skips PostHog for a subscriber; returning true for unconfigured GA4 changes nothing.'
+		);
+		$this->assertSame( array( array( true, 'posthog' ) ), $asked, 'Asked only about the configured provider, with the default verdict.' );
+	}
+
+	public function test_active_filter_loads_only_on_a_strict_true(): void {
+		$this->set_both_providers( false );
+		add_filter( 'salt_analytics_active', static fn() => 1, 20 );
+
+		$this->assertSame(
+			array(
+				'posthog' => false,
+				'ga4'     => false,
+			),
+			salt_analytics_active()
+		);
+	}
+
+	// -----------------------------------------------------------------------
 	// Options field group (DATA02).
 	// -----------------------------------------------------------------------
 
@@ -478,7 +616,7 @@ final class AnalyticsTest extends SaltTestCase {
 		$this->assertSame( 'salt-settings-integrations', $group['location'][0][0]['value'] );
 
 		$names    = array_column( $group['fields'], 'name' );
-		$expected = array( 'posthog_enabled', 'posthog_key', 'posthog_host', 'posthog_host_custom', 'posthog_session_recording', 'ga4_enabled', 'ga4_id' );
+		$expected = array( 'analytics_skip_logged_in', 'posthog_enabled', 'posthog_key', 'posthog_host', 'posthog_host_custom', 'posthog_session_recording', 'ga4_enabled', 'ga4_id' );
 		$this->assertSame( $expected, $names );
 
 		foreach ( $group['fields'] as $field ) {
@@ -490,6 +628,7 @@ final class AnalyticsTest extends SaltTestCase {
 		$this->assertSame( 0, $by_name['posthog_enabled']['default_value'] );
 		$this->assertSame( 0, $by_name['posthog_session_recording']['default_value'] );
 		$this->assertSame( 0, $by_name['ga4_enabled']['default_value'] );
+		$this->assertSame( 0, $by_name['analytics_skip_logged_in']['default_value'], 'Off keeps existing sites counting every visitor.' );
 		$this->assertStringContainsString( 'Cookieless server hash mode', $by_name['posthog_enabled']['instructions'] );
 
 		$this->assertSame( array(), $this->logs(), 'DATA02 key-convention assertions must stay quiet.' );

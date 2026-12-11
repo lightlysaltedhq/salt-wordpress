@@ -36,6 +36,15 @@ function salt_register_analytics_options_fields(): void {
 			'menu_order' => 0,
 			'fields'     => array(
 				array(
+					'key'           => 'field_salt_options_analytics_skip_logged_in',
+					'name'          => 'analytics_skip_logged_in',
+					'label'         => __( 'Skip logged-in editors', 'salt' ),
+					'instructions'  => __( 'Loads no analytics (PostHog or Google Analytics) for logged-in users who can edit content — administrators, editors, authors and contributors — so your own and your team\'s visits stay out of the figures. Visitors who are logged out, or logged in without editing rights, are still counted.', 'salt' ),
+					'type'          => 'true_false',
+					'ui'            => 1,
+					'default_value' => 0,
+				),
+				array(
 					'key'   => 'field_salt_options_analytics_posthog_tab',
 					'label' => __( 'PostHog', 'salt' ),
 					'type'  => 'tab',
