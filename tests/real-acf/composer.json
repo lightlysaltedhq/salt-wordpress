@@ -4,7 +4,7 @@
     "type": "project",
     "license": "MIT",
     "require": {
-        "roots/wordpress-no-content": "7.1.5"
+        "roots/wordpress-no-content": "7.2"
     },
     "config": {
         "platform": {
