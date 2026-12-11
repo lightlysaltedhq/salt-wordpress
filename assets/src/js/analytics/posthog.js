@@ -1,9 +1,10 @@
 /**
  * PostHog init — FIRST-PARTY BUNDLED (spec v2 analytics; PRIV01-compatible).
  *
- * posthog-js is bundled into this entry at build time: no CDN, no third-party
- * script origin — the only external traffic is the capture endpoint itself
- * (connect-src, extended by salt_analytics_posthog_csp() when active).
+ * posthog-js is bundled into this entry at build time. At runtime it still
+ * loads its remote config script and on-demand bundles (such as the session
+ * recorder) from PostHog's assets host, and sends events to the capture
+ * endpoint; salt_analytics_posthog_csp() allows exactly those when active.
  *
  * Config comes from the non-executable JSON data block PHP emits
  * (<script type="application/json" id="salt-posthog-config">). Consent Mode
