@@ -93,6 +93,19 @@ foreach ( array( '/team/' . get_user_meta( $private, 'slug', true ) . '/', '/jou
 }
 list( $status, $body ) = salt_profile_http( home_url( '/wp-sitemap-users-1.xml' ) );
 salt_harness_result( 200 === $status && str_contains( $body, $url ) && str_contains( $body, $second ) && ! str_contains( $body, '/author/' ) && ! str_contains( $body, $user->user_login ) && ! str_contains( $body, get_userdata( $private )->user_nicename ), 'core user sitemap contains canonical public profiles including members with no posts', (string) $status );
+// robots.txt names the sitemap once, at an address that answers; a site that discourages search
+// engines serves no sitemap, so its robots.txt names none.
+list( $status, $body )  = salt_profile_http( home_url( '/robots.txt' ) );
+$sitemaps               = preg_match_all( '~^Sitemap:\s*(\S+)~mi', $body, $lines ) ? $lines[1] : array();
+list( $sitemap_status ) = $sitemaps ? salt_profile_http( $sitemaps[0] ) : array( 0 );
+update_option( 'blog_public', 0 );
+list( $hidden_status, $hidden ) = salt_profile_http( home_url( '/robots.txt' ) );
+update_option( 'blog_public', 1 );
+salt_harness_result(
+	200 === $status && array( home_url( '/wp-sitemap.xml' ) ) === $sitemaps && 200 === $sitemap_status && 200 === $hidden_status && ! preg_match( '~^Sitemap:~mi', $hidden ),
+	'robots.txt names the sitemap once when public and not at all when search engines are discouraged',
+	sprintf( 'public: %d with %s (sitemap %d); discouraged: %d with %d Sitemap lines', $status, wp_json_encode( $sitemaps ), $sitemap_status, $hidden_status, preg_match_all( '~^Sitemap:~mi', $hidden ) )
+);
 
 $page = wp_insert_post(
 	array(
