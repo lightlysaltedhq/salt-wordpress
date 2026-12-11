@@ -1,6 +1,6 @@
 <?php
 /**
- * Core filters: Gutenberg off, sitemap/robots ownership (COMPL01),
+ * Core filters: Gutenberg off, sitemap ownership (COMPL01),
  * comments policy (COMPL08).
  *
  * @package Salt
@@ -35,19 +35,13 @@ function salt_sitemap_post_types( array $post_types ): array {
 }
 add_filter( 'wp_sitemaps_post_types', 'salt_sitemap_post_types' );
 
-/**
- * robots.txt ownership (COMPL01): virtual via this filter (composes with
- * core's wp-admin disallow), appending the sitemap location. No physical
- * robots.txt ships.
- *
- * @param string $output Current robots.txt body.
- * @return string
+/*
+ * robots.txt (COMPL01): WordPress core's virtual robots.txt, unfiltered. No
+ * physical robots.txt ships. Core adds the Sitemap line itself, and only when
+ * its sitemap is served (a public site with core sitemaps on), at the address
+ * that matches the permalink setting. A plugin that replaces core's sitemap
+ * advertises its own.
  */
-function salt_robots_txt( string $output ): string {
-	$output .= "\nSitemap: " . esc_url( home_url( '/wp-sitemap.xml' ) ) . "\n";
-	return $output;
-}
-add_filter( 'robots_txt', 'salt_robots_txt', 20 );
 
 /**
  * Comments policy (COMPL08): closed by default fleet-wide. A site that

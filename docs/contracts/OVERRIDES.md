@@ -37,7 +37,7 @@ the filters below instead.
 Documented filters: `salt_is_debug`, `salt_module_enabled`,
 `salt_csp_policy`, `comments_open`/`pings_open` (re-open per site at 20+),
 plus WP core surfaces salt owns (`image_editor_output_format`,
-`robots_txt`, `wp_sitemaps_post_types`, `tiny_mce_before_init`,
+`wp_sitemaps_post_types`, `tiny_mce_before_init`,
 `mce_buttons`, `http_request_args` for updater auth).
 
 Consent + contact seams (v2 — see docs/PRIVACY-RESPONSIBILITIES.md):
