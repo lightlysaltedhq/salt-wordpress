@@ -1,7 +1,8 @@
 // No style the theme's CSP refuses, in Chromium (HARNESS ONLY, run by
-// run.sh). The CSP allows styles from 'self' and the request's nonce only,
-// with no 'unsafe-inline' and no hashes (SEC06), so every <style> without
-// the nonce and every style attribute is refused, and its rules never
+// run.sh). The CSP allows styles from 'self' and the hashes of the <style>s
+// the theme stamped with the request's nonce only, with no 'unsafe-inline'
+// and no nonce (SEC06), so every other <style> and every style attribute is
+// refused, and its rules never
 // apply. This loads the representative pages (home, post, archive,
 // contact, case study and a page of core blocks), signed out and signed in
 // with the admin bar, counts the browser's style-src refusals at page load
@@ -44,7 +45,7 @@ try {
 			await page.waitForTimeout( 200 );
 			const refusals = await page.evaluate( () => window.saltHarnessRefusals );
 			const csp = response.headers()[ 'content-security-policy' ] || '';
-			result( response.status() === 200 && /style-src 'self' 'nonce-/.test( csp ) && refusals.length === 0, `${ who }: ${ name } loads with no style-src refusal`, refusals.length ? `${ refusals.length } refused: ${ refusals.join( ' | ' ) }` : `${ response.status() }` );
+			result( response.status() === 200 && /style-src 'self' 'sha256-/.test( csp ) && ! /'nonce-|'unsafe-inline'/.test( csp ) && refusals.length === 0, `${ who }: ${ name } loads with no style-src refusal`, refusals.length ? `${ refusals.length } refused: ${ refusals.join( ' | ' ) }` : `${ response.status() }` );
 			if ( 'post' === name && 'signed out' === who ) {
 				await context.grantPermissions( [ 'clipboard-read', 'clipboard-write' ], { origin: new URL( url ).origin } );
 				const button = page.locator( '.salt-copy-link__button' );

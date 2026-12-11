@@ -49,3 +49,34 @@ rows already lost.
 
 The disposable reproduction and negative control are documented in
 [the real-ACF harness](../tests/real-acf/README.md).
+
+# Behind a page cache
+
+Salt sends a Content Security Policy (CSP) with every front-end page. A full-page cache
+(a caching plugin, Varnish or a CDN) stores that header with the page and serves both to
+every visitor until the entry expires, so the policy must hold nothing unique to one
+response.
+
+While WordPress builds a page, Salt stamps its own inline scripts and styles with a nonce
+that is new for that request. When the page is complete, Salt sends the CSP again with the
+nonce replaced by the SHA-256 hashes of exactly those elements. The policy a cache stores
+therefore allows only the inline code Salt printed for that page, and every render of the
+page sends the same policy. The nonce attributes left in the HTML allow nothing, so a nonce
+copied from a cached page cannot run an injected script.
+
+Salt needs no cache setting, but check these four things on a cached site:
+
+- The cache stores the `Content-Security-Policy` header with the page. A cache that keeps
+  only the HTML serves its hits with no Salt CSP. Fetch a page twice and compare the
+  headers of the miss and the hit.
+- Nothing rewrites inline scripts or styles after WordPress. Inline JavaScript or CSS
+  minification, combining or deferral in a cache or optimisation plugin changes the text
+  after Salt hashed it, so the browser refuses Salt's own code. Turn those options off;
+  minifying files is fine.
+- WordPress's template output buffer stays on, since Salt sends the hashed policy through
+  it. If a plugin turns it off (`wp_should_output_buffer_template_for_enhancement`), Salt
+  keeps the per-request nonce policy, which a cache would share between visitors, so
+  exclude those pages from the cache.
+- Plugins' inline scripts stay refused unless Salt stamps them, as it does for the WP
+  Consent API's settings and WordPress's speculation rules. A stamped script's hash joins
+  the policy, so it keeps working in cached copies.

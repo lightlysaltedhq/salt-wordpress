@@ -1,13 +1,16 @@
 <?php
 /**
- * Security baseline: CSP with per-request nonce for the fixed set of
- * inline head/init scripts, plus hardening headers (spec §16b; review SEC06).
+ * Security baseline: CSP for the fixed set of inline head/init scripts,
+ * plus hardening headers (spec §16b; review SEC06).
  *
  * Front-end only — wp-admin runs its own inline scripts and is excluded.
  * salt controls exactly which inline scripts exist (dark-mode/preferences
- * init + brand token vars), each stamped with salt_csp_nonce(). Sites that
- * add plugins with inline scripts adjust via the 'salt_csp_policy' filter
- * (priority band 20+).
+ * init + brand token vars), each stamped with salt_csp_nonce() as it is
+ * printed. Once the page is complete, the CSP is sent again with that nonce
+ * replaced by the hashes of the stamped elements (salt_send_page_csp()), so
+ * a page cache that stores the header with the page stores no nonce for
+ * later visitors to share. Sites that add plugins with inline scripts adjust
+ * via the 'salt_csp_policy' filter (priority band 20+).
  *
  * @package Salt
  */
@@ -39,9 +42,17 @@ function salt_csp_nonce(): string {
  * everything else is same-origin. No third party appears here BY DESIGN
  * (PRIV01: the consent stub is fail-closed and nothing external loads).
  *
+ * Given the finished page, the request's nonce in the filtered CSP is
+ * replaced by the SHA-256 hashes of the page's inline <script> and <style>
+ * elements that carry it (salt_csp_page_hashes()), in the directives of
+ * their kind and dropped from any other. The policy then depends only on
+ * the page's content: two renders of the same page get the same policy, and
+ * a nonce read from a cached copy allows nothing.
+ *
+ * @param string|null $page The finished page's HTML, or null before it exists.
  * @return array<string,string> Header name => value.
  */
-function salt_security_headers(): array {
+function salt_security_headers( ?string $page = null ): array {
 	$nonce = salt_csp_nonce();
 
 	// The head's scriptless header style is printed without a nonce, so its
@@ -67,12 +78,71 @@ function salt_security_headers(): array {
 		)
 	);
 
+	$csp = (string) apply_filters( 'salt_csp_policy', $csp );
+
+	if ( null !== $page ) {
+		$hashes     = salt_csp_page_hashes( $page );
+		$kinds      = array(
+			'script-src'      => 'script',
+			'script-src-elem' => 'script',
+			'style-src'       => 'style',
+			'style-src-elem'  => 'style',
+		);
+		$directives = array();
+		foreach ( explode( ';', $csp ) as $directive ) {
+			$sources = preg_split( '/\s+/', trim( $directive ), -1, PREG_SPLIT_NO_EMPTY );
+			if ( ! $sources ) {
+				continue;
+			}
+			$kind = $kinds[ strtolower( $sources[0] ) ] ?? null;
+			$out  = array();
+			foreach ( $sources as $source ) {
+				if ( "'nonce-{$nonce}'" !== $source ) {
+					$out[] = $source;
+				} elseif ( null !== $kind ) {
+					array_push( $out, ...$hashes[ $kind ] );
+				}
+			}
+			$directives[] = implode( ' ', array_unique( $out ) );
+		}
+		$csp = implode( '; ', $directives );
+	}
+
 	return array(
-		'Content-Security-Policy' => (string) apply_filters( 'salt_csp_policy', $csp ),
+		'Content-Security-Policy' => $csp,
 		'X-Content-Type-Options'  => 'nosniff',
 		'Referrer-Policy'         => 'strict-origin-when-cross-origin',
 		'Permissions-Policy'      => 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
 	);
+}
+
+/**
+ * The CSP hash sources of the page's inline <script> and <style> elements
+ * that carry this request's nonce: the ones the theme printed or stamped
+ * while the page was built. The nonce is new each request, so markup that
+ * arrives with any other (or none), such as an injection that copied one
+ * from a cached page, gets no hash. Each hash is of the element's text as a
+ * browser reads it (newlines normalised, NUL replaced), as CSP defines.
+ *
+ * @param string $page The finished page's HTML.
+ * @return array{script:string[],style:string[]} Hash sources, each once, in page order.
+ */
+function salt_csp_page_hashes( string $page ): array {
+	$hashes = array(
+		'script' => array(),
+		'style'  => array(),
+	);
+
+	$processor = new WP_HTML_Tag_Processor( $page );
+	while ( $processor->next_tag() ) {
+		$kind = strtolower( (string) $processor->get_tag() );
+		if ( ! isset( $hashes[ $kind ] ) || salt_csp_nonce() !== $processor->get_attribute( 'nonce' ) || null !== $processor->get_attribute( 'src' ) ) {
+			continue;
+		}
+		$hashes[ $kind ][] = "'sha256-" . base64_encode( hash( 'sha256', $processor->get_modifiable_text(), true ) ) . "'"; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- A CSP hash source is base64 by definition.
+	}
+
+	return array_map( static fn( array $sources ): array => array_values( array_unique( $sources ) ), $hashes );
 }
 
 /**
@@ -90,6 +160,27 @@ function salt_send_security_headers(): void {
 	}
 }
 add_action( 'send_headers', 'salt_send_security_headers' );
+
+/**
+ * Send the CSP again for the finished page, with the nonce replaced by its
+ * inline elements' hashes ('wp_finalized_template_enhancement_output_buffer',
+ * the point core keeps for headers that depend on the page). It replaces the
+ * nonce policy salt_send_security_headers() sent, so the policy a page
+ * cache stores with the page is the same for every render of it, and the
+ * nonce attributes left in the HTML allow nothing. Where WordPress does not
+ * buffer the template, the nonce policy stands.
+ *
+ * @param string $page The finished page's HTML.
+ * @return void
+ */
+function salt_send_page_csp( string $page ): void {
+	if ( is_admin() || headers_sent() ) {
+		return;
+	}
+
+	header( 'Content-Security-Policy: ' . salt_security_headers( $page )['Content-Security-Policy'] );
+}
+add_action( 'wp_finalized_template_enhancement_output_buffer', 'salt_send_page_csp' );
 
 /**
  * Remove WP core's inline emoji script — it has no nonce (would violate
