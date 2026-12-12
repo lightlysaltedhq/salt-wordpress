@@ -328,7 +328,7 @@ if [ "$BROWSER" = 1 ]; then
 	phase "contact form over real requests in Chromium, with and without script (CSP on)" node "$HERE/contact.mjs"
 	phase "the theme's pages under its CSP in Chromium" node "$HERE/csp.mjs"
 	phase "no style the CSP refuses on the representative pages, signed out and in (Chromium)" node "$HERE/inline-styles.mjs"
-	phase "Breeze $BREEZE_VERSION on: its prefetch settings run under the CSP, no refusal, no hover error (Chromium)" node "$HERE/breeze.mjs"
+	phase "Breeze $BREEZE_VERSION on: its prefetch settings run under the CSP, no refusal, no hover error, no CSP in its replayed headers (Chromium)" node "$HERE/breeze.mjs"
 	phase "design dials: admin form, each choice on the page, CSP nonce, Editor refused (Chromium)" node "$HERE/dials.mjs"
 	phase "the page inset on the not-found, search and archive views (Chromium)" node "$HERE/page-inset.mjs"
 	phase "link underlines on the post, search, not-found and offices views (Chromium)" node "$HERE/link-underlines.mjs"

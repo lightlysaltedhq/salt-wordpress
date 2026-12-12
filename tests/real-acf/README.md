@@ -173,9 +173,11 @@ and rerun on both PHP versions. Only `--offline` skips it, and the summary then 
    **Breeze** (`php/breeze.php`, `breeze.mjs`): with Breeze, the plugin Cloudways installs on
    every site, activated on its defaults, a page WordPress builds carries the theme's CSP;
    Breeze's prefetch settings script carries the nonce; the browser refuses no script; and
-   hovering a link adds Breeze's prefetch with no JavaScript error. Breeze is deactivated
-   afterwards, and its page cache must be gone. Breeze's own `[Breeze Preload]` debug lines
-   do not fail a phase.
+   hovering a link adds Breeze's prefetch with no JavaScript error; and when Breeze captures
+   the headers it replays from its page cache (as on an administrator's login), the list it
+   stores holds the page-independent headers and no `content-security-policy`. Breeze is
+   deactivated afterwards, and its page cache must be gone. Breeze's own `[Breeze Preload]`
+   debug lines do not fail a phase.
    **Design dials** (`php/dials.php`, `dials.mjs`): an administrator sees the four dials on
    Brand & Design as choices and saves one through the form; a page of cards, buttons and
    bands at each spacing renders as before with every dial unset; each non-default choice

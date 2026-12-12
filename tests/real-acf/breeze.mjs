@@ -7,7 +7,10 @@
 //  - the page carries the theme's CSP and Breeze's settings script carries
 //    the request's nonce;
 //  - the browser refuses no script, and Breeze's settings are defined;
-//  - hovering a link adds Breeze's prefetch, with no JavaScript error.
+//  - hovering a link adds Breeze's prefetch, with no JavaScript error;
+//  - the headers Breeze captures to replay from its page cache hold no CSP,
+//    since Salt's policy is per page and the home page's would be wrong
+//    elsewhere.
 //
 // Without the stamp the browser refuses the script and each hover throws
 // "breeze_prefetch is not defined". php/breeze.php turns Breeze on, and off
@@ -55,6 +58,9 @@ try {
 	const prefetched = await page.waitForFunction( () => document.querySelectorAll( 'link[rel=prefetch]' ).length > 0, null, { timeout: 5000 } ).then( () => true, () => false );
 	const links = await page.evaluate( () => [ ...document.querySelectorAll( 'link[rel=prefetch]' ) ].map( ( l ) => l.href ) );
 	result( prefetched && 0 === errors.length, 'hovering a link adds Breeze\'s prefetch, with no JavaScript or CSP error', errors.join( ' | ' ) || JSON.stringify( links ) );
+
+	const stored = JSON.parse( site( 'headers' ) ) || {};
+	result( 'x-content-type-options' in stored && ! ( 'content-security-policy' in stored ), 'Breeze\'s captured header list holds the page-independent headers and no content-security-policy', JSON.stringify( stored ) );
 } finally {
 	await browser.close();
 	site( 'off' );

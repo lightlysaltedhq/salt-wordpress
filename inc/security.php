@@ -328,6 +328,26 @@ function salt_breeze_prefetch_script_nonce( array $attributes ): array {
 add_filter( 'wp_inline_script_attributes', 'salt_breeze_prefetch_script_nonce' );
 
 /**
+ * Keep Salt's CSP out of the headers Breeze replays from its page cache
+ * ('breeze_custom_headers_allow'). Breeze captures one site-wide list of
+ * security headers from a request to the home page (on an administrator's
+ * login, a settings save or import, a permalink save and activation, among
+ * others) and sends that list with every page it serves from its file cache.
+ * Salt's policy is per page: it holds the hashes of that page's inline
+ * elements, so the home page's policy refuses the inline code of any page
+ * that differs. Breeze's own list mixes case and is lower-cased only after
+ * this filter, so the match ignores case. Pages Breeze serves still carry
+ * the page-independent headers, and no CSP.
+ *
+ * @param mixed $headers Header names Breeze may store and replay.
+ * @return array<int,string>
+ */
+function salt_breeze_custom_headers_allow( $headers ): array {
+	return array_values( array_filter( (array) $headers, static fn( $name ): bool => 'content-security-policy' !== strtolower( (string) $name ) ) );
+}
+add_filter( 'breeze_custom_headers_allow', 'salt_breeze_custom_headers_allow', 20 );
+
+/**
  * Link core's stylesheets instead of inlining them ('styles_inline_size_limit').
  * wp_maybe_inline_styles() (wp-includes/script-loader.php) prints any
  * enqueued style that has a file path as an inline <style> until the page's

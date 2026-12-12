@@ -12,6 +12,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 
+// The theme's own breeze_custom_headers_allow callback, as loading it
+// registered it (each test starts with no hooks).
+$GLOBALS['salt_breeze_headers_snapshot'] = $GLOBALS['salt_test_hooks']['breeze_custom_headers_allow'] ?? array();
+
 final class SecurityTest extends SaltTestCase {
 
 	public function test_csp_nonce_is_stable_within_request_and_urlsafe(): void {
@@ -39,6 +43,28 @@ final class SecurityTest extends SaltTestCase {
 		$this->assertArrayNotHasKey( 'nonce', $file );
 		$this->assertArrayNotHasKey( 'nonce', $other );
 		$this->assertArrayNotHasKey( 'nonce', $no_id );
+	}
+
+	public function test_breeze_may_replay_every_default_header_but_the_csp(): void {
+		// Breeze 2.6.7's defaults (inc/cache/config-cache.php), the CSP written in mixed case.
+		$others = array( 'x-frame-options', 'referrer-policy', 'strict-transport-security', 'X-Content-Type-Options', 'Access-Control-Allow-Origin', 'Cross-Origin-Opener-Policy', 'Cross-Origin-Embedder-Policy', 'Cross-Origin-Resource-Policy', 'Permissions-Policy', 'X-XSS-Protection' );
+
+		$this->assertSame( $others, salt_breeze_custom_headers_allow( array_merge( array( 'Content-Security-Policy' ), $others ) ) );
+		$this->assertSame( array( 'x-frame-options', 'Permissions-Policy' ), salt_breeze_custom_headers_allow( array( 'x-frame-options', 'content-security-policy', 'CONTENT-SECURITY-POLICY', 'Permissions-Policy' ) ) );
+	}
+
+	public function test_breeze_headers_filter_takes_a_non_array_without_error(): void {
+		$this->assertSame( array(), salt_breeze_custom_headers_allow( null ) );
+		$this->assertSame( array(), salt_breeze_custom_headers_allow( 'Content-Security-Policy' ) );
+		$this->assertSame( array( 'x-frame-options' ), salt_breeze_custom_headers_allow( 'x-frame-options' ) );
+	}
+
+	public function test_loading_the_theme_takes_the_csp_off_breezes_header_list(): void {
+		$GLOBALS['salt_test_hooks']['breeze_custom_headers_allow'] = $GLOBALS['salt_breeze_headers_snapshot'];
+
+		$allowed = apply_filters( 'breeze_custom_headers_allow', array( 'Content-Security-Policy', 'x-frame-options', 'X-Content-Type-Options' ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- As Breeze applies it.
+
+		$this->assertSame( array( 'x-frame-options', 'X-Content-Type-Options' ), $allowed );
 	}
 
 	public function test_only_core_speculation_rules_get_the_csp_nonce(): void {

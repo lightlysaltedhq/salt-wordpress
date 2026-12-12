@@ -117,6 +117,17 @@ link prefetch, which Salt allows, still runs and starts when a link is pressed r
 hovered. Breeze's inline JavaScript and CSS minify and combine options must stay off, as
 described above.
 
+Breeze's own page cache keeps the HTML but not the page's headers. On each page it serves
+from that cache, Breeze sends one site-wide list of security headers instead. It captures
+that list from the home page when an administrator logs in, Breeze's settings are saved or
+imported, the permalinks are saved, and at a few other moments. Salt's CSP differs from page
+to page, so Salt keeps it off that list: the home page's policy would refuse the inline code
+of other pages. Pages Breeze serves from its own cache therefore carry the other security
+headers but no CSP. That is a gap, not a fix; Salt's own policy returns on those pages with
+6.2.0. Meanwhile, to keep every header on every page, turn off **Breeze > Basic Options >
+Cache System** and keep Cloudways' Varnish on, since Varnish stores each page's headers with
+it.
+
 ## Allowing another plugin's script in a child theme
 
 When a plugin prints an inline script through WordPress (`wp_add_inline_script()` or
