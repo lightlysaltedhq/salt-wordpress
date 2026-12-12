@@ -301,6 +301,7 @@ once per quarter) on the canary site and record the time taken.
 | 26/11/2026 | v6.0.0 → v5.0.0 → v6.0.0 | Git Updater `install-git`, tag `v5.0.0` then `v6.0.0` (no longer a rollback path) | 6 s | 6 s | none | As above, but used 24 of the server's 60 API requests (16 for the first install) |
 | 26/11/2026 | v6.0.0 → v5.0.0 → v6.0.0 | A: `wp theme install <tag zip> --force` | 3 s | 4 s | none | Site and wp-login 200 throughout; no PHP warning or fatal; folder renamed to `salt-wordpress` by WP-CLI; final folder identical to the snapshot; API requests left 36 before and 36 after both installs |
 | 01/12/2026 | v6.0.1 → v5.0.0 → v6.0.1, child cut from grain-wordpress active | Back: A (tag zip); forward: §E, Git Updater `wp theme update` | 5 s | 12 s (cache clear to updated) | none | Front page, search, archive, post, login, REST and feed 200 and not-found 404 on both versions; no PHP warning or fatal; 442 files identical to the v6.0.1 tag; API requests left 58 before, 41 after; automated sign-off (axe, one h1, layout, links) clean with the child active; site returned to its starting state |
+| 12/12/2026 | v6.1.0 → v6.0.1 → v6.1.0 | A: `wp theme install <tag zip> --force`, then `wp cache flush` and `wp breeze purge --cache=all` | 4.8 s | 4.4 s | none | Home, a page and wp-login 200 at each step; no PHP warning or fatal; folder owned by the application user throughout; final folder identical to the snapshot and to the v6.1.0 tag (446 files); API requests left 51 before and 51 after |
 
 Found during that rehearsal, on a shared host:
 
