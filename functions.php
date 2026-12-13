@@ -55,6 +55,7 @@ require_once SALT_DIR . '/inc/services/character-count.php';
 require_once SALT_DIR . '/inc/class-salt-nav-walker.php';
 require_once SALT_DIR . '/inc/cpt/submission.php';
 require_once SALT_DIR . '/inc/security.php';
+require_once SALT_DIR . '/inc/class-salt-page-policy-processor.php';
 require_once SALT_DIR . '/inc/setup.php';
 require_once SALT_DIR . '/inc/performance.php';
 require_once SALT_DIR . '/inc/filters.php';

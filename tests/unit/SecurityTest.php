@@ -175,6 +175,43 @@ final class SecurityTest extends SaltTestCase {
 		$this->assertSame( array(), $this->logs() );
 	}
 
+	/**
+	 * The page's own <meta> copy of the policy (ID-4452) leaves out the
+	 * directives a browser ignores there, whatever their case, and keeps
+	 * every other directive and its sources in order.
+	 */
+	public function test_meta_policy_leaves_out_what_a_meta_policy_ignores(): void {
+		$csp = "default-src 'self'; FRAME-ANCESTORS 'self';  script-src 'self' 'sha256-abc=' ; report-uri /csp; sandbox allow-forms; object-src 'none';";
+
+		$this->assertSame( "default-src 'self'; script-src 'self' 'sha256-abc='; object-src 'none'", salt_csp_meta_policy( $csp ) );
+	}
+
+	/**
+	 * Of the stock policy, only frame-ancestors goes: the meta copy is the
+	 * header's policy otherwise, so neither refuses what the other allows.
+	 */
+	public function test_meta_policy_of_the_stock_policy_drops_only_frame_ancestors(): void {
+		$csp = salt_security_headers()['Content-Security-Policy'];
+
+		$this->assertStringEndsWith( "; frame-ancestors 'self'", $csp );
+		$this->assertSame( substr( $csp, 0, -strlen( "; frame-ancestors 'self'" ) ), salt_csp_meta_policy( $csp ) );
+	}
+
+	/**
+	 * Where Salt sent no policy (another plugin owns the CSP, or wp-admin),
+	 * the page gets no <meta> policy and nothing is recorded for the header.
+	 * Separate process: salt_csp_sent() and salt_page_csp() hold their state
+	 * for the request.
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_no_meta_policy_where_salt_sent_no_policy(): void {
+		$page = '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>x</title></head><body></body></html>';
+
+		$this->assertSame( $page, salt_insert_page_policy_meta( $page ) );
+		$this->assertNull( salt_page_csp() );
+	}
+
 	// -----------------------------------------------------------------------
 	// SEC03 — tokenless updater.
 	// -----------------------------------------------------------------------

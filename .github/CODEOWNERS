@@ -7,6 +7,7 @@
 /inc/sanitization.php @otigs
 /inc/services/consent.php @otigs
 /inc/security.php @otigs
+/inc/class-salt-page-policy-processor.php @otigs
 /template-parts/components/ @otigs
 /docs/contracts/ @otigs
 /tests/snapshot/__snapshots__/ @otigs

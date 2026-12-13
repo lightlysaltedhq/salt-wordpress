@@ -6,10 +6,13 @@
  * Front-end only — wp-admin runs its own inline scripts and is excluded.
  * salt controls exactly which inline scripts exist (dark-mode/preferences
  * init + brand token vars), each stamped with salt_csp_nonce() as it is
- * printed. Once the page is complete, the CSP is sent again with that nonce
- * replaced by the hashes of the stamped elements (salt_send_page_csp()), so
- * a page cache that stores the header with the page stores no nonce for
- * later visitors to share. Of plugins' inline scripts, salt stamps only a few
+ * printed. Once the page is complete, the nonce is replaced by the hashes of
+ * the stamped elements, and that policy goes into the page itself as a
+ * <meta> CSP right after <meta charset> (salt_insert_page_policy_meta()) and
+ * is sent again as the header (salt_send_page_csp()). A page cache that
+ * stores the header with the page stores no nonce for later visitors to
+ * share, and one that serves the page without PHP's headers still serves its
+ * policy. Of plugins' inline scripts, salt stamps only a few
  * it vouches for (the WP Consent API's settings, core's speculation rules,
  * Breeze's prefetch settings); sites that add plugins with other inline
  * scripts adjust via the 'salt_csp_policy' filter (priority band 20+) or
@@ -228,14 +231,110 @@ function salt_csp_sent( ?bool $sent = null ): bool {
 }
 
 /**
+ * The directives a <meta> CSP cannot carry. Browsers ignore frame-ancestors,
+ * report-uri and sandbox in a meta policy (CSP3, "Enforcing multiple
+ * policies"; "The <meta> element") and warn about each one, so the page's
+ * own copy leaves them out. The header keeps them.
+ *
+ * @param string $csp A policy.
+ * @return string The policy without those directives.
+ */
+function salt_csp_meta_policy( string $csp ): string {
+	$kept = array();
+	foreach ( explode( ';', $csp ) as $directive ) {
+		$sources = preg_split( '/\s+/', trim( $directive ), -1, PREG_SPLIT_NO_EMPTY );
+		if ( $sources && ! in_array( strtolower( $sources[0] ), array( 'frame-ancestors', 'report-uri', 'sandbox' ), true ) ) {
+			$kept[] = implode( ' ', $sources );
+		}
+	}
+	return implode( '; ', $kept );
+}
+
+/**
+ * The finished page's policy, once salt_insert_page_policy_meta() has put it
+ * into the page, so the header sends exactly the policy the page carries.
+ * Both are enforced, and a browser allows only what every policy allows, so
+ * a header worked out again from a page a later filter changed would refuse
+ * what the page's own copy allows.
+ *
+ * @param string|null $policy The policy to record; null to read.
+ * @return string|null Null until a policy is recorded.
+ */
+function salt_page_csp( ?string $policy = null ): ?string {
+	static $recorded = null;
+
+	if ( null !== $policy ) {
+		$recorded = $policy;
+	}
+
+	return $recorded;
+}
+
+/**
+ * Put the finished page's CSP into the page ('wp_template_enhancement_output_buffer',
+ * last, after core moves its late styles into the head at priority 10 and
+ * Salt stamps them at 20), as a <meta http-equiv="Content-Security-Policy">
+ * right after <meta charset>, with a <meta name="referrer"> beside it (ID-4452).
+ * A page cache that serves the page without PHP's headers (Breeze, WP
+ * Rocket, W3 Total Cache's disk-enhanced mode, WP Super Cache's static mode)
+ * then still serves its policy: the inline elements' hashes, never the
+ * nonce. A meta CSP governs only what follows it, and header.php prints
+ * <meta charset> before anything else in the head.
+ *
+ * Nothing is added in wp-admin, where Salt sent no policy (salt_csp_sent()),
+ * or on a page with no <meta charset> before <body> (a child's header.php
+ * without one); the header alone carries the policy there, as before. A
+ * plugin that changes inline code after this filter breaks its hash here and
+ * in the header alike (docs/HOSTING.md).
+ *
+ * @param string $buffer The page's HTML.
+ * @return string
+ */
+function salt_insert_page_policy_meta( string $buffer ): string {
+	if ( is_admin() || ! salt_csp_sent() || ! class_exists( 'Salt_Page_Policy_Processor' ) ) {
+		return $buffer;
+	}
+
+	$processor = new Salt_Page_Policy_Processor( $buffer );
+	while ( $processor->next_tag() ) {
+		if ( 'BODY' === $processor->get_tag() ) {
+			return $buffer;
+		}
+		if ( 'META' === $processor->get_tag() && null !== $processor->get_attribute( 'charset' ) ) {
+			break;
+		}
+	}
+	if ( 'META' !== $processor->get_tag() ) {
+		return $buffer;
+	}
+
+	$policy = salt_security_headers( $buffer )['Content-Security-Policy'];
+
+	$meta = new WP_HTML_Tag_Processor( '<meta http-equiv="Content-Security-Policy" content="">' );
+	$meta->next_tag();
+	$meta->set_attribute( 'content', salt_csp_meta_policy( $policy ) );
+
+	if ( ! $processor->insert_after_current_tag( "\n\t" . $meta->get_updated_html() . "\n\t" . '<meta name="referrer" content="strict-origin-when-cross-origin">' ) ) {
+		return $buffer;
+	}
+	salt_page_csp( $policy );
+
+	return $processor->get_updated_html();
+}
+add_filter( 'wp_template_enhancement_output_buffer', 'salt_insert_page_policy_meta', PHP_INT_MAX );
+
+/**
  * Send the CSP again for the finished page, with the nonce replaced by its
  * inline elements' hashes ('wp_finalized_template_enhancement_output_buffer',
  * the point core keeps for headers that depend on the page). It replaces the
  * nonce policy salt_send_security_headers() sent, so the policy a page
  * cache stores with the page is the same for every render of it, and the
- * nonce attributes left in the HTML allow nothing. Where WordPress does not
- * buffer the template, the nonce policy stands. Where Salt did not send the
- * nonce policy (salt_csp_sent()), nothing is sent here either.
+ * nonce attributes left in the HTML allow nothing. It is the policy the page
+ * carries in its <meta> (salt_page_csp()), with the directives a meta policy
+ * cannot hold; on a page without one it is worked out from the finished
+ * page. Where WordPress does not buffer the template, the nonce policy
+ * stands. Where Salt did not send the nonce policy (salt_csp_sent()),
+ * nothing is sent here either.
  *
  * @param string $page The finished page's HTML.
  * @return void
@@ -245,7 +344,7 @@ function salt_send_page_csp( string $page ): void {
 		return;
 	}
 
-	header( 'Content-Security-Policy: ' . salt_security_headers( $page )['Content-Security-Policy'] );
+	header( 'Content-Security-Policy: ' . ( salt_page_csp() ?? salt_security_headers( $page )['Content-Security-Policy'] ) );
 }
 add_action( 'wp_finalized_template_enhancement_output_buffer', 'salt_send_page_csp' );
 
