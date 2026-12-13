@@ -260,8 +260,11 @@ and rerun on both PHP versions. Only `--offline` skips it, and the summary then 
    (`php/rewrite-step.php`), and checks that the next request for the services archive answers
    200 and stores the theme's rules again, and that a service and a case study answer 200. With
    `site/salt-harness-rewrite.php` dropping the archive's rule on every request, five requests
-   must rebuild and write the rules once, not five times. Switching the service module off
-   must remove its rules, and switching it on must restore them.
+   must rebuild and write the rules once, not five times. With no module post type given an
+   archive (the mu-plugin's `salt_harness_no_module_archives`, ID-4439), the same rebuild must
+   still be noticed by the singles' rules and repaired on the next request for a service or a
+   case study. Switching the service module off must remove its rules, and switching it on must
+   restore them.
 10. Prints a summary, drops the database and removes the temporary directory, whether the run
    passed, failed or was interrupted.
 

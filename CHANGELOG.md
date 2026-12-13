@@ -54,6 +54,13 @@ CSP keeps replaying it after the update: once on 6.2.0, run Breeze's capture aga
 
 ### Fixed
 
+- **Collection addresses come back after a core update on sites with no collection archive.**
+  The repair of the stored URL rules (6.1.0, ID-4400) looked only for each collection's archive
+  rule, so a site whose collections all have no archive (a child that lists services on an
+  ordinary page and has case studies off) kept answering 404 for every service until the
+  permalinks were saved. It now also checks each collection's single-post rules, by their query
+  variable (ID-4439).
+
 - **Breeze no longer replays the home page's CSP on other pages.** Breeze sends one
   site-wide list of security headers with every page it serves from its own page cache. It
   captures that list from the home page whenever an administrator logs in, a Breeze setting

@@ -8,7 +8,9 @@
  * rules loses the services archive's rule, as a filter that keeps removing
  * a rule would, and each rebuild of the rules and UPDATE of them is noted in
  * rewrite-rules.log beside debug.log. php/rewrite-repair.php counts them per
- * request.
+ * request. While salt_harness_no_module_archives is set, no module post
+ * type has an archive, as a child's register_post_type_args filter can
+ * arrange (ID-4439).
  *
  * @package Salt\Tests\RealAcf
  */
@@ -45,3 +47,14 @@ add_filter( 'option_rewrite_rules', 'salt_harness_drop_services_rule' );
 add_action( 'generate_rewrite_rules', static fn() => salt_harness_rewrite_note( 'rebuild' ) );
 // Before the UPDATE query: it is sent even when it then changes no row.
 add_action( 'update_option', static fn( $option ) => 'rewrite_rules' === $option && salt_harness_rewrite_note( 'write' ) );
+add_filter(
+	'register_post_type_args',
+	static function ( array $args, string $post_type ): array {
+		if ( get_option( 'salt_harness_no_module_archives' ) && function_exists( 'salt_module_cpts' ) && in_array( $post_type, salt_module_cpts(), true ) ) {
+			$args['has_archive'] = false;
+		}
+		return $args;
+	},
+	20,
+	2
+);

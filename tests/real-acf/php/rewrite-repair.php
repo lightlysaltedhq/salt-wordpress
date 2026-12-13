@@ -115,6 +115,30 @@ salt_harness_result( 1 === $noted['rebuild'] && 1 === $noted['write'] && salt_re
 delete_option( 'salt_harness_drop_services_rule' );
 delete_transient( 'salt_rewrite_repair' );
 
+// No module post type has an archive (ID-4439): the repair still notices
+// that the singles' rules are gone, by their query variables.
+update_option( 'salt_harness_no_module_archives', 1 );
+delete_option( 'rewrite_rules' );
+salt_harness_get( home_url( '/' ) );
+$plain   = salt_rewrite_stored();
+$targets = implode( "\n", $plain );
+salt_harness_result( ! isset( $plain[ $key ] ) && str_contains( $targets, '?service=' ) && str_contains( $targets, '?work=' ), 'with no module archives, the stored rules hold the singles\' rules and no services archive', count( $plain ) . ' rules' );
+delete_transient( 'salt_rewrite_repair' );
+$built   = salt_rewrite_step( 'without-theme' );
+$targets = implode( "\n", salt_rewrite_stored() );
+salt_harness_result( $built && ! str_contains( $targets, '?service=' ), 'rules rebuilt without the theme lose the singles\' rules too' );
+foreach ( $singles as $single ) {
+	list( $status ) = salt_harness_get( $single );
+	salt_harness_result( 200 === $status, 'with no module archives, the next request for a single answers 200', $single . ' HTTP ' . $status );
+}
+$targets = implode( "\n", salt_rewrite_stored() );
+salt_harness_result( str_contains( $targets, '?service=' ) && str_contains( $targets, '?work=' ), 'and the theme\'s rules are stored again' );
+delete_option( 'salt_harness_no_module_archives' );
+delete_option( 'rewrite_rules' );
+delete_transient( 'salt_rewrite_repair' );
+salt_harness_get( home_url( '/' ) );
+salt_harness_result( isset( salt_rewrite_stored()[ $key ] ), 'archives restored for the steps that follow' );
+
 // Switching the module off drops its rules; on restores them.
 $off = salt_rewrite_step( 'service', '0' );
 salt_harness_get( home_url( '/' ) );
