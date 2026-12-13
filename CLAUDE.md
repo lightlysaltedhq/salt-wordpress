@@ -14,33 +14,18 @@ in Notion; records live in the private docs repository.
   (`collection://93cde8d5-7927-40b3-858f-3d8415cc0c36`).
 - **Records:** Agency records (decision logs, retired registers, build logs) live in the private repository `lightlysaltedhq/docs` (local clone `~/Work/Docs`). This product has no folder there yet; create `salt-for-wordpress/` when it first needs a decision log, and never keep one in this repository.
 
-### Finding the next piece of work
+### Product orchestration
 
-1. If you have been given a Work Item, do that one.
-2. Otherwise read this Product's Work Items. Finish anything In Progress before starting something
-   new.
-3. Choose from Backlog. Skip Blocked items: each one waits on an owner decision, so raise it rather
-   than building round it. Skip any item whose Depends on items are not all Done.
-4. Work through this Product's open Epics in Rank order. Rank is one sequence across the whole
-   Product: start with the Epic whose Rank number is smallest (Rank 1 is next) and that has an
-   item you can start. Within it, go by Depends on, then the item's Priority. An Epic's Priority
-   (P1–P4, P1 highest) is a coarse band that the Rank order already respects, so never re-sort by
-   it. A Work Item's Priority is Urgent, High, Medium or Low. Done and Parked Epics have no Rank.
-   For a batch of work or a plan, run the `next-work-units` skill.
-5. Work you find along the way becomes a new Work Item (this Product, the right Epic, Status
-   Backlog), not a TODO comment or a note in a file.
+- Only the designated product orchestrator writes shared Notion progress. On start or resume, check the latest request and live record for the owner, outcome, evidence and next decision. Transfer ownership explicitly. If unclear, investigate and report without writing.
+- Give every worker, including nested agents, a brief with the role, outcome, source, scope, permissions, acceptance checks, stopping point and return route. Pass on the single-writer and no-merge rules. Builders and reviewers return revisions, checks, gaps and remaining work to the orchestrator.
+- The Space coordinates dependencies and raises blockers, decisions, approval requests and unexpected failures. Leave direction, Rank, Priority, ownership and Epic links to Ollie.
+- Push checked, in-scope work to the task's own feature branch without asking again. Respect explicit holds and stricter local restrictions. Never force-push or push product work directly to a base, protected or release branch.
+- Only Ollie merges, outside Amp. No Amp agent may merge, enable auto-merge, queue a merge or delegate merging. Get specific approval for each PR creation, tag, publication, migration and deployment.
+- Focus on one primary outcome. Follow explicit assignments; otherwise finish active work, then select ready work by open Epic Rank (lowest first) and Work Item Priority. Take prerequisites blocking another product first. Independent fixes and release checks can run alongside the main outcome. Use `next-work-units` for batches or plans.
 
-### Who sets the order
+### Delivery lifecycle
 
-- Epic Rank and Priority are the owner's decisions. Do not change them. If the evidence says the
-  order is wrong (a live defect, a new dependency), say so and propose the move.
-- A new Epic you create gets Status Backlog, a proposed Priority and no Rank. Tell the owner so
-  they can place it.
-- Set Priority on Work Items you create. Leave existing items' Priority alone unless asked.
-
-### Recording progress
-
-- Set the Work Item to In Progress when you start it.
-- When it merges, set it to Done and add the PR, merge commit and checks to its body. Say
-  separately whether it is deployed: merged and deployed are different facts.
-- If only part of it is done, leave it In Progress and say in the body what remains.
+- Use Backlog for retained work, To Do for selected ready work, In Progress when implementation starts, Blocked for a named prerequisite or decision, and In Review while review, release or verification remains.
+- A merge alone never closes release work. Before Done, verify that the release tag contains the change, all acceptance checks pass and any required publication, deployment and canary sign-off are confirmed.
+- After each handoff, merge, tag or deployment, the orchestrator rereads Notion and verifies the evidence, including changes made elsewhere. Record each stage and remaining checks separately, say “CI not confirmed” when unavailable and read back each update.
+- Move a Backlog Epic to In progress when work starts. Return dormant scope with only Backlog follow-ups to Backlog. Close only when all required items and the Epic's own acceptance criteria are met. Ask before reopening Done or Parked Epics.
