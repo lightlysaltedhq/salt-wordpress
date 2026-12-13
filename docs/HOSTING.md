@@ -144,6 +144,27 @@ have no `frame-ancestors`, which a meta policy cannot carry. To keep every heade
 page, turn off **Breeze > Basic Options > Cache System** and keep Cloudways' Varnish on,
 since Varnish stores each page's headers with it.
 
+### A Breeze list captured before 6.2.0
+
+Salt's filter acts only when Breeze next captures its list. A site whose list was captured
+before it ran 6.2.0 may already hold a `content-security-policy`, which Breeze keeps
+replaying after the update. That old policy and the page's meta policy are both enforced,
+so the old one refuses the page's inline scripts and styles. Breeze also stores the list
+inside each cached page, so the cache has to go as well. After updating a Breeze site to
+6.2.0, over SSH from the WordPress root, with no browser login:
+
+1. Read the stored list:
+   `grep -il 'content-security-policy' wp-content/breeze-config/*.php`. No file listed
+   means the list holds no CSP, and you can stop here.
+2. Capture the list again, with Salt's filter now in place:
+   `wp eval 'Breeze_ConfigCache::write_config_cache();'`.
+3. Clear Breeze's cache, which also clears Varnish: `wp breeze purge --cache=all`.
+4. Run step 1 again, which must list no file. Then check a cached page twice
+   (`curl -sI`, the second answer a cache hit): its `Content-Security-Policy` header holds
+   no `'nonce-`.
+
+docs/RUNBOOK-ROLLBACK.md has the same check as a step after every parent update.
+
 ## Allowing another plugin's script in a child theme
 
 When a plugin prints an inline script through WordPress (`wp_add_inline_script()` or

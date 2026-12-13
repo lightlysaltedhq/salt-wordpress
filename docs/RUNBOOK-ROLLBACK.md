@@ -16,6 +16,26 @@ tag serving traffic. Rollback is verified on the canary at every release
    (or rely on the host's file snapshot if it restores in < 5 min).
 3. Confirm a filesystem access path (SFTP/SSH) INDEPENDENT of wp-admin.
 
+## 0a. After every parent update on a Breeze site
+
+Breeze replays one stored list of security headers on every page it serves from its own
+cache, and stores that list inside each cached page too. A list captured before the site ran
+6.2.0 may hold a `content-security-policy`, which keeps refusing the page's inline code after
+the update (docs/HOSTING.md, "A Breeze list captured before 6.2.0"). Straight after the
+update, over SSH from the WordPress root, with no browser login:
+
+1. `grep -il 'content-security-policy' wp-content/breeze-config/*.php`. If no file is listed,
+   stop here.
+2. `wp eval 'Breeze_ConfigCache::write_config_cache();'` captures the list again, with Salt's
+   filter in place.
+3. `wp breeze purge --cache=all` clears Breeze's cache and Varnish.
+4. Repeat step 1, which must now list no file. Then `curl -sI` a page twice: the second answer
+   is a cache hit, and its `Content-Security-Policy` header holds no `'nonce-`.
+
+Until a Breeze site runs 6.2.0, don't log in to wp-admin as an administrator through
+wp-login.php, and don't save Breeze's settings or the permalinks there. Each makes Breeze
+capture its list again.
+
 ## A. wp-admin is reachable (non-fatal breakage)
 
 **Tag zip install (the rollback path):**
@@ -191,7 +211,7 @@ that must change (step 4, second case) has not been rehearsed yet.
    (`find . -type f ! -name '.*' | sort | xargs sha1sum` against a
    `git archive` of the tag: 442 files identical for v6.0.1); the folder is
    owned by the application user. If the child changed, its folder is the
-   commit staging passed on.
+   commit staging passed on. On a Breeze site, run §0a's check now.
 6. **Work through the update flag** (Themes or Updates screen, or
    `wp eval 'print_r( salt_override_flag_items( $l = salt_overrides_load(), salt_override_child_section_views( $l["child_dir"] ) ) );'`):
    it lists every `logic` entry and any disagreement between
