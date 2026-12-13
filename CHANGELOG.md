@@ -24,6 +24,19 @@ markup granularity (cross-reference your site's override manifest).
   on pages with no Salt inline element of that kind, so Salt logs a warning naming the
   directive, at most once a request (ID-4067).
 
+### Fixed
+
+- **Breeze no longer replays the home page's CSP on other pages.** Breeze sends one
+  site-wide list of security headers with every page it serves from its own page cache. It
+  captures that list from the home page whenever an administrator logs in, a Breeze setting
+  or the permalinks are saved, and at a few other moments. Since 6.1.0 Salt's policy is per
+  page, so the home page's policy would refuse the inline code of any page that differs
+  from it. Salt now takes `Content-Security-Policy` off that list, and Breeze keeps
+  replaying only the headers that are the same on every page. This does not bring the CSP
+  back: pages Breeze serves from its own cache still carry no CSP, as today; they just
+  cannot get the wrong one. Salt's own policy returns on those pages with 6.2.0 (ID-4452).
+  See docs/HOSTING.md (ID-4419).
+
 ## [6.1.0] — 2026-12-11
 
 MINOR per RELEASE-POLICY: one new setting and one new filter (analytics for logged-in

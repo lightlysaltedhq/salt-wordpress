@@ -8,6 +8,8 @@
  *        defaults, Preload Links among them), empties its page cache so the
  *        next request is built by WordPress, and prints the home page's
  *        address. Fails if Preload Links is not on.
+ *   headers  runs Breeze's capture of the headers it replays from its page
+ *        cache and prints the stored list as JSON (null if none was stored).
  *   off  deactivates Breeze and fails unless its page cache is gone, so no
  *        later phase is served from it.
  *
@@ -42,6 +44,23 @@ if ( 'on' === $salt_breeze_mode ) {
 		}
 	}
 	echo esc_url_raw( home_url( '/' ) );
+	exit( 0 );
+}
+
+if ( 'headers' === $salt_breeze_mode ) {
+	// Breeze's own capture, as an administrator's login or a settings save runs
+	// it: a request to the home page, and the header list written to its config.
+	// It always asks over https; this site serves http, so that one request goes
+	// to the same address over http.
+	add_filter(
+		'pre_http_request',
+		static fn( $pre, array $args, string $url ) => str_starts_with( $url, 'https://' ) && str_contains( $url, '?no-cache=' ) ? wp_remote_request( set_url_scheme( $url, 'http' ), $args ) : $pre,
+		10,
+		3
+	);
+	Breeze_ConfigCache::write_config_cache();
+	$salt_breeze_config = include WP_CONTENT_DIR . '/breeze-config/breeze-config.php';
+	echo wp_json_encode( is_array( $salt_breeze_config ) ? ( $salt_breeze_config['breeze_custom_headers'] ?? null ) : null );
 	exit( 0 );
 }
 
