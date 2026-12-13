@@ -23,7 +23,11 @@ Before promoting a site that has PostHog or GA4 on, tell its owner: `contact_enq
 new event in their reports, sent under the same consent rules as Salt's other events. Until a
 site runs 6.2.0, an administrator login, a Breeze settings or permalink save, or a Breeze
 settings import can make Breeze store the home page's CSP for every page it serves: avoid them
-on Breeze sites until the update (docs/HOSTING.md).
+on Breeze sites until the update (docs/HOSTING.md). A site whose Breeze list already holds a
+CSP keeps replaying it after the update: once on 6.2.0, run Breeze's capture again over SSH
+(`wp eval 'Breeze_ConfigCache::write_config_cache();'`, no login), clear Breeze's cache
+(`wp breeze purge --cache=all`, since each cached page stores the list too) and check that
+`breeze_custom_headers` no longer holds content-security-policy (docs/RUNBOOK-ROLLBACK.md §0a).
 
 ### Added
 
