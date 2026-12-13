@@ -124,6 +124,57 @@ function salt_module_archive_rules(): array {
 }
 
 /**
+ * The query variable of each registered module post type that has
+ * addresses of its own.
+ *
+ * Every stored rule for such a post type's single posts rewrites to
+ * index.php?<query var>=…, whatever its permastruct, so this covers a
+ * post type with no archive, which salt_module_archive_rules() cannot
+ * (ID-4439). Empty without pretty permalinks.
+ *
+ * @return string[]
+ */
+function salt_module_query_vars(): array {
+	global $wp_rewrite;
+
+	if ( ! $wp_rewrite instanceof WP_Rewrite || ! $wp_rewrite->using_permalinks() ) {
+		return array();
+	}
+
+	$vars = array();
+	foreach ( salt_module_cpts() as $post_type ) {
+		$object = get_post_type_object( $post_type );
+		if ( $object instanceof WP_Post_Type && is_array( $object->rewrite ) && is_string( $object->query_var ) && '' !== $object->query_var ) {
+			$vars[] = $object->query_var;
+		}
+	}
+
+	return $vars;
+}
+
+/**
+ * Whether the stored rules are missing a registered module post type's:
+ * its archive rule, or any rule for its single posts.
+ *
+ * @param array<string,string> $rules Stored rewrite rules.
+ * @return bool
+ */
+function salt_module_rules_missing( array $rules ): bool {
+	if ( array() !== array_diff( salt_module_archive_rules(), array_keys( $rules ) ) ) {
+		return true;
+	}
+
+	$targets = implode( "\n", array_map( 'strval', $rules ) );
+	foreach ( salt_module_query_vars() as $var ) {
+		if ( ! preg_match( '/[?&]' . preg_quote( $var, '/' ) . '=/', $targets ) ) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+/**
  * Rebuild the stored rewrite rules when a module post type's are missing.
  *
  * The module post types register from the theme on init, so rules rebuilt
@@ -144,7 +195,7 @@ function salt_repair_rewrite_rules(): void {
 		return;
 	}
 
-	if ( array() === array_diff( salt_module_archive_rules(), array_keys( $rules ) ) || false !== get_transient( 'salt_rewrite_repair' ) ) {
+	if ( ! salt_module_rules_missing( $rules ) || false !== get_transient( 'salt_rewrite_repair' ) ) {
 		return;
 	}
 

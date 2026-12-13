@@ -11,6 +11,15 @@ markup granularity (cross-reference your site's override manifest).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Collection addresses come back after a core update on sites with no collection archive.**
+  The repair of the stored URL rules (6.1.0, ID-4400) looked only for each collection's archive
+  rule, so a site whose collections all have no archive (a child that lists services on an
+  ordinary page and has case studies off) kept answering 404 for every service until the
+  permalinks were saved. It now also checks each collection's single-post rules, by their query
+  variable (ID-4439).
+
 ## [6.2.0] — 2026-12-13
 
 MINOR per RELEASE-POLICY: a new analytics event (contact form sends), the page's own CSP in a
