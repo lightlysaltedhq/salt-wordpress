@@ -8,6 +8,9 @@
  * @package Salt\Tests
  */
 
+// Two WordPress classes stand in here together, as in tests/wp-shims.php.
+// phpcs:disable Generic.Files.OneObjectStructurePerFile
+
 if ( ! class_exists( 'WP_Rewrite' ) ) {
 	/**
 	 * Pretty permalinks with the default front.
