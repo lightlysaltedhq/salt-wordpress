@@ -11,6 +11,20 @@ markup granularity (cross-reference your site's override manifest).
 
 ## [Unreleased]
 
+## [6.2.0] — 2026-12-13
+
+MINOR per RELEASE-POLICY: a new analytics event (contact form sends), the page's own CSP in a
+`<meta>` so caches that drop PHP's headers still serve it, a warning for `'unsafe-inline'` in a
+child's CSP, and a fix for Breeze replaying the home page's CSP. Conforms to
+`@lightlysaltedhq/salt-contract` 3.1.0. The page head gains two `<meta>` tags; no section or
+component markup changes.
+
+Before promoting a site that has PostHog or GA4 on, tell its owner: `contact_enquiry_sent` is a
+new event in their reports, sent under the same consent rules as Salt's other events. Until a
+site runs 6.2.0, an administrator login, a Breeze settings or permalink save, or a Breeze
+settings import can make Breeze store the home page's CSP for every page it serves: avoid them
+on Breeze sites until the update (docs/HOSTING.md).
+
 ### Added
 
 - **`contact_enquiry_sent` analytics event.** Salt sends it to PostHog and GA4 once for each
