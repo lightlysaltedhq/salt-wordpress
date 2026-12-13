@@ -16,6 +16,16 @@ markup granularity (cross-reference your site's override manifest).
 - **`contact_enquiry_sent` analytics event.** Salt sends it to PostHog and GA4 once for each
   contact form send that arrives, under the same consent rules as its other events, so child
   themes no longer need to send it themselves (ID-4420).
+- **The page carries its own CSP.** Each finished front-end page now holds its hash policy in a
+  `<meta http-equiv="Content-Security-Policy">` right after `<meta charset>`, with a
+  `<meta name="referrer" content="strict-origin-when-cross-origin">` beside it. A page cache
+  that serves stored pages without PHP's headers (Breeze's own cache, WP Rocket, W3 Total
+  Cache disk-enhanced, WP Super Cache static) therefore still serves the page's policy. The
+  meta copy leaves out `frame-ancestors`, `report-uri` and `sandbox`, which browsers ignore
+  there, so those pages can still be framed by another site. The header sends the same
+  recorded policy, so the two cannot differ. Inline JavaScript or CSS minification or delayed
+  JavaScript still breaks both copies' hashes: keep those options off. See docs/HOSTING.md
+  (ID-4452).
 
 ### Changed
 
@@ -34,8 +44,8 @@ markup granularity (cross-reference your site's override manifest).
   from it. Salt now takes `Content-Security-Policy` off that list, and Breeze keeps
   replaying only the headers that are the same on every page. This does not bring the CSP
   back: pages Breeze serves from its own cache still carry no CSP, as today; they just
-  cannot get the wrong one. Salt's own policy returns on those pages with 6.2.0 (ID-4452).
-  See docs/HOSTING.md (ID-4419).
+  cannot get the wrong one. Salt's own policy returns on those pages through the page's own
+  meta policy (Added, above; ID-4452). See docs/HOSTING.md (ID-4419).
 
 ## [6.1.0] — 2026-12-11
 

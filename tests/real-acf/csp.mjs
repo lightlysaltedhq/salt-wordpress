@@ -18,6 +18,11 @@
 //    copy allows the same scripts. Replayed as a cache hit, a script that
 //    copied the cached page's nonce is refused, and the theme's own inline
 //    scripts (the pre-paint init script, the maps settings) still run.
+//  - The page carries that policy itself, in a <meta> right after <meta
+//    charset> (less frame-ancestors, which a meta policy ignores), so a
+//    cache that serves the stored page without PHP's headers (Breeze's own
+//    file cache) still refuses the copied nonce, and the theme's own inline
+//    scripts still run (ID-4452).
 /* global document, window */
 import { execFileSync } from 'node:child_process';
 import { deflateSync, crc32 } from 'node:zlib';
@@ -85,9 +90,45 @@ try {
 		maps: 'object' === typeof window.saltMaps && null !== window.saltMaps,
 		refused: window.saltHarnessRefusals.filter( ( r ) => r.startsWith( 'script-src' ) ),
 	} ) );
-	result( '' !== copied && ! seen.injected && 1 === seen.refused.length, 'a cache hit: a script that copied the cached page\'s nonce is refused', `nonce ${ copied || '(none found)' }; ran: ${ seen.injected }; script refusals: ${ seen.refused.join( ' | ' ) || 'none' }` );
+	// One refusal per enforced policy: the header's and the page's <meta> copy.
+	result( '' !== copied && ! seen.injected && [ 1, 2 ].includes( seen.refused.length ), 'a cache hit: a script that copied the cached page\'s nonce is refused', `nonce ${ copied || '(none found)' }; ran: ${ seen.injected }; script refusals: ${ seen.refused.join( ' | ' ) || 'none' }` );
 	result( 'reduce' === seen.motion && seen.maps, 'a cache hit: the theme\'s own inline scripts run (pre-paint init, maps settings)', JSON.stringify( { motion: seen.motion, maps: seen.maps } ) );
 	await replay.close();
+
+	// The page carries its own policy (ID-4452): a <meta> CSP right after
+	// <meta charset>, the header's policy less what a meta policy ignores.
+	const head = ( /<head[^>]*>([\s\S]*?)<\/head>/.exec( first.body ) || [] )[ 1 ] || '';
+	const metas = [ ...head.matchAll( /<meta\b[^>]*>/g ) ].map( ( m ) => m[ 0 ] );
+	const attr = ( tag, name ) => ( new RegExp( `\\s${ name }="([^"]*)"` ).exec( tag ) || [] )[ 1 ];
+	const decode = ( s ) => ( s || '' ).replace( /&apos;|&#0*39;/g, '\'' ).replace( /&quot;/g, '"' ).replace( /&amp;/g, '&' );
+	const metaCsp = decode( attr( metas[ 1 ] || '', 'content' ) );
+	const headerForMeta = first.csp.split( ';' ).map( ( d ) => d.trim().replace( /\s+/g, ' ' ) ).filter( ( d ) => d && ! /^(frame-ancestors|report-uri|sandbox)\b/i.test( d ) ).join( '; ' );
+	result(
+		undefined !== attr( metas[ 0 ] || '', 'charset' ) && 'Content-Security-Policy' === attr( metas[ 1 ] || '', 'http-equiv' ) && 'strict-origin-when-cross-origin' === attr( metas[ 2 ] || '', 'content' ) && '' !== metaCsp && metaCsp === headerForMeta,
+		'the page carries the header\'s policy in a <meta> after <meta charset>, less frame-ancestors, and the referrer policy',
+		metaCsp === headerForMeta ? metas.slice( 0, 3 ).map( ( m ) => m.slice( 0, 60 ) ).join( ' ' ) : `meta: ${ metaCsp } | header: ${ headerForMeta }`
+	);
+
+	// A cache that serves the stored page without PHP's headers (Breeze's
+	// own file cache): the page's <meta> policy still refuses a script that
+	// copied the nonce, and the theme's own inline scripts still run.
+	const bare = await browser.newContext();
+	await bare.addInitScript( watchRefusals );
+	await bare.route( url, ( route ) => route.fulfill( {
+		status: first.status,
+		headers: { 'content-type': first.type },
+		body: first.body.replace( /<body[^>]*>/, ( tag ) => `${ tag }<script nonce="${ copied }">window.saltHarnessInjected = true;</script>` ),
+	} ) );
+	const headerless = await bare.newPage();
+	await headerless.goto( url, { waitUntil: 'networkidle' } );
+	const bareSeen = await headerless.evaluate( () => ( {
+		injected: true === window.saltHarnessInjected,
+		motion: document.documentElement.getAttribute( 'data-motion' ),
+		maps: 'object' === typeof window.saltMaps && null !== window.saltMaps,
+		refused: window.saltHarnessRefusals.filter( ( r ) => r.startsWith( 'script-src' ) ),
+	} ) );
+	result( '' !== copied && ! bareSeen.injected && 1 === bareSeen.refused.length && 'reduce' === bareSeen.motion && bareSeen.maps, 'a hit served without PHP\'s headers: the page\'s own <meta> policy refuses the copied nonce, and the theme\'s inline scripts run', JSON.stringify( { ran: bareSeen.injected, refusals: bareSeen.refused, motion: bareSeen.motion, maps: bareSeen.maps } ) );
+	await bare.close();
 
 	const context = await browser.newContext();
 	// Tiles: the configured https host, answered here with one colour.

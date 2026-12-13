@@ -33,7 +33,10 @@ try {
 		await context.addInitScript( () => {
 			window.saltHarnessRefusals = [];
 			document.addEventListener( 'securitypolicyviolation', ( e ) => {
-				if ( e.effectiveDirective.startsWith( 'style-src' ) ) {
+				// Once per element: the header's policy (the page's <meta> copy,
+				// ID-4452, is the same policy without frame-ancestors and
+				// reports the same refusal again).
+				if ( e.effectiveDirective.startsWith( 'style-src' ) && /frame-ancestors/.test( e.originalPolicy ) ) {
 					const node = e.target && e.target.nodeType === 1 ? e.target : null;
 					const id = node ? `${ node.tagName.toLowerCase() }${ node.id ? '#' + node.id : '' }` : '';
 					window.saltHarnessRefusals.push( `${ e.effectiveDirective } ${ id || e.blockedURI } ${ ( e.sample || '' ).slice( 0, 40 ) }`.trim() );
