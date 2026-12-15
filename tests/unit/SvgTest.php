@@ -310,7 +310,7 @@ final class SvgTest extends SaltTestCase {
 	public static function provide_svg_sizes(): array {
 		return array(
 			'viewBox only'              => array( '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 150"><path d="M0 0h1"/></svg>', '180x150' ),
-			'viewBox with commas'       => array( '<svg viewBox="0,0,90.4,40.6"></svg>', '90x41' ),
+			'viewBox with commas'       => array( '<svg viewBox="0,0,90.4,40.6"></svg>', '181x81' ),
 			'width and height win'      => array( '<svg width="360px" height="300" viewBox="0 0 180 150"></svg>', '360x300' ),
 			'percentages fall to box'   => array( '<svg width="100%" height="100%" viewBox="0 0 180 150"></svg>', '180x150' ),
 			'stroke-width is not width' => array( '<svg stroke-width="2" viewBox="0 0 24 24"></svg>', '24x24' ),
@@ -319,6 +319,12 @@ final class SvgTest extends SaltTestCase {
 			'absurd box is capped'      => array( '<svg viewBox="0 0 1e30 10"></svg>', '10000x1' ),
 			'absurd box keeps ratio'    => array( '<svg viewBox="0 0 40000 20000"></svg>', '10000x5000' ),
 			'infinite box'              => array( '<svg viewBox="0 0 1e999 10"></svg>', '' ),
+			'width inside another attr' => array( '<svg aria-label="x width=\'5\' height=\'5\'" viewBox="0 0 180 150"></svg>', '180x150' ),
+			'angle bracket in a value'  => array( '<svg data-note="a>b" width="40" height="20"></svg>', '40x20' ),
+			'commented-out svg first'   => array( '<!-- <svg width="1" height="1"> --><svg viewBox="0 0 180 150"></svg>', '180x150' ),
+			'svg not the root'          => array( '<g><svg width="40" height="20"></svg></g>', '' ),
+			'tiny box keeps its ratio'  => array( '<svg viewBox="0 0 0.4 0.2"></svg>', '2x1' ),
+			'half box keeps its ratio'  => array( '<svg viewBox="0 0 2.5 1"></svg>', '5x2' ),
 			'not svg'                   => array( 'nothing here', '' ),
 		);
 	}

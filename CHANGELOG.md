@@ -26,8 +26,9 @@ markup granularity (cross-reference your site's override manifest).
   That now covers sideloads too (`wp media import`, `media_sideload_image()`), and a file named
   `.svg` whatever type the browser declares. `wp_upload_bits()` (XML-RPC uploads, the WordPress
   Importer) writes its bytes without a prefilter, so it now refuses an SVG. An SVG attachment's metadata gains a width and
-  height, from its `width` and `height` when both are plain lengths, otherwise its `viewBox`, so
-  the logo component can size it (ID-4469). Markup is unchanged.
+  height, from its root element's `width` and `height` when both are plain lengths, otherwise its
+  `viewBox`, so the logo component can size it. The ratio is kept: a fractional size is scaled to
+  whole numbers that hold it, and the longer side is capped at 10000 (ID-4469). Markup is unchanged.
 
 ## [6.2.0] — 2026-12-13
 

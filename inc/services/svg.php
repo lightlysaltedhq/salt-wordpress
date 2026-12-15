@@ -159,28 +159,40 @@ function salt_svg_upload_bits( array $upload ) {
 }
 
 /**
- * An SVG's intrinsic size: its root width and height when both are plain
- * lengths (unitless or px), otherwise its viewBox, with the longer side
+ * An SVG's intrinsic size: its root element's width and height when both are
+ * plain lengths (unitless or px), otherwise its viewBox, with the longer side
  * capped at 10000 and the ratio kept. null when neither gives a positive,
- * finite size (a percentage-only SVG with no viewBox).
+ * finite size (a percentage-only SVG with no viewBox) or the markup does not
+ * parse as an svg document.
+ *
+ * The root is parsed as XML, so a width inside another attribute's value
+ * (aria-label="width='5'") or a commented-out svg tag is never read.
  *
  * @param string $svg SVG markup.
  * @return array{width:int,height:int}|null
  */
 function salt_svg_dimensions( string $svg ): ?array {
-	if ( 1 !== preg_match( '/<svg\b[^>]*>/i', $svg, $tag ) ) {
+	if ( '' === trim( $svg ) ) {
 		return null;
 	}
 
-	$attribute = static function ( string $name ) use ( $tag ): string {
-		return 1 === preg_match( '/\s' . $name . '\s*=\s*(["\'])(.*?)\1/i', $tag[0], $match ) ? trim( $match[2] ) : '';
-	};
+	$document = new DOMDocument();
+	$previous = libxml_use_internal_errors( true );
+	$loaded   = $document->loadXML( $svg, LIBXML_NONET );
+	libxml_clear_errors();
+	libxml_use_internal_errors( $previous );
+
+	$roots = $loaded ? ( new DOMXPath( $document ) )->query( '/*[local-name()="svg"]' ) : false;
+	$root  = false !== $roots ? $roots->item( 0 ) : null;
+	if ( ! $root instanceof DOMElement ) {
+		return null;
+	}
 
 	$length = '/^(\d*\.?\d+)(px)?$/i';
-	if ( 1 === preg_match( $length, $attribute( 'width' ), $width ) && 1 === preg_match( $length, $attribute( 'height' ), $height ) ) {
+	if ( 1 === preg_match( $length, trim( $root->getAttribute( 'width' ) ), $width ) && 1 === preg_match( $length, trim( $root->getAttribute( 'height' ) ), $height ) ) {
 		$size = array( (float) $width[1], (float) $height[1] );
 	} else {
-		$box  = preg_split( '/[\s,]+/', $attribute( 'viewBox' ), -1, PREG_SPLIT_NO_EMPTY );
+		$box  = preg_split( '/[\s,]+/', trim( $root->getAttribute( 'viewBox' ) ), -1, PREG_SPLIT_NO_EMPTY );
 		$size = is_array( $box ) && 4 === count( $box ) && is_numeric( $box[2] ) && is_numeric( $box[3] )
 			? array( (float) $box[2], (float) $box[3] )
 			: array( 0.0, 0.0 );
@@ -194,12 +206,30 @@ function salt_svg_dimensions( string $svg ): ?array {
 	// and casting it overflows int: scale the longer side down to 10000.
 	$longest = max( $size );
 	if ( $longest > 10000 ) {
-		$size = array( $size[0] * 10000 / $longest, $size[1] * 10000 / $longest );
+		$size    = array( $size[0] * 10000 / $longest, $size[1] * 10000 / $longest );
+		$longest = 10000;
 	}
 
+	// Rounding a fractional size can skew its ratio (0 0 2.5 1 would record
+	// 3x1), so scale it by the smallest whole factor, up to 99 and within the
+	// cap, that rounds to within 0.5% of the true ratio (5x2).
+	$scaled = static function ( int $factor ) use ( $size ): array {
+		return array( max( 1, (int) round( $size[0] * $factor ) ), max( 1, (int) round( $size[1] * $factor ) ) );
+	};
+	$ratio  = $size[0] / $size[1];
+	$factor = 1;
+	while ( $factor < 99 && $longest * ( $factor + 1 ) <= 10000 ) {
+		$pair = $scaled( $factor );
+		if ( abs( $pair[0] / $pair[1] - $ratio ) <= $ratio * 0.005 ) {
+			break;
+		}
+		++$factor;
+	}
+	$pair = $scaled( $factor );
+
 	return array(
-		'width'  => max( 1, (int) round( $size[0] ) ),
-		'height' => max( 1, (int) round( $size[1] ) ),
+		'width'  => $pair[0],
+		'height' => $pair[1],
 	);
 }
 
