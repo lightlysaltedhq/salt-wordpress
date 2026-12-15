@@ -326,11 +326,9 @@ final class SvgTest extends SaltTestCase {
 			'stroke-width is not width' => array( '<svg stroke-width="2" viewBox="0 0 24 24"></svg>', '24x24' ),
 			'no usable size'            => array( '<svg width="100%"></svg>', '' ),
 			'zero box'                  => array( '<svg viewBox="0 0 0 10"></svg>', '' ),
-			'absurd box is capped'      => array( '<svg viewBox="0 0 1e30 10"></svg>', '10000x1' ),
-			'absurd box keeps ratio'    => array( '<svg viewBox="0 0 40000 20000"></svg>', '10000x5000' ),
-			'huge square box is capped' => array( '<svg viewBox="0 0 1e305 1e305"></svg>', '10000x10000' ),
-			'huge box keeps its ratio'  => array( '<svg viewBox="0 0 1e305 5e304"></svg>', '10000x5000' ),
-			'infinite box'              => array( '<svg viewBox="0 0 1e999 10"></svg>', '' ),
+			'large box is capped'       => array( '<svg viewBox="0 0 1000000 10"></svg>', '10000x1' ),
+			'large box keeps ratio'     => array( '<svg viewBox="0 0 40000 20000"></svg>', '10000x5000' ),
+			'smallest sides accepted'   => array( '<svg viewBox="0 0 0.01 0.01"></svg>', '1x1' ),
 			'width inside another attr' => array( '<svg aria-label="x width=\'5\' height=\'5\'" viewBox="0 0 180 150"></svg>', '180x150' ),
 			'angle bracket in a value'  => array( '<svg data-note="a>b" width="40" height="20"></svg>', '40x20' ),
 			'commented-out svg first'   => array( '<!-- <svg width="1" height="1"> --><svg viewBox="0 0 180 150"></svg>', '180x150' ),
@@ -340,6 +338,51 @@ final class SvgTest extends SaltTestCase {
 			'authored size is rounded'  => array( '<svg width="100.5" height="33.3" viewBox="0 0 2.5 1"></svg>', '101x33' ),
 			'authored px is rounded'    => array( '<svg width="90.4px" height="40.6px"></svg>', '90x41' ),
 			'not svg'                   => array( 'nothing here', '' ),
+		);
+	}
+
+	/**
+	 * A side outside 0.01 to 1e6, or not a finite positive number, gives no
+	 * size and raises nothing: no later arithmetic may divide by zero or
+	 * overflow.
+	 *
+	 * @param string $svg Root markup.
+	 */
+	#[DataProvider( 'provide_hostile_svg_sizes' )]
+	public function test_svg_dimensions_refuse_hostile_sizes( string $svg ): void {
+		set_error_handler( // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler -- Turns any warning into a failure for this test.
+			static function ( int $errno, string $errstr ): bool {
+				throw new \ErrorException( $errstr, 0, $errno );
+			}
+		);
+		try {
+			$this->assertNull( salt_svg_dimensions( $svg ) );
+		} finally {
+			restore_error_handler();
+		}
+	}
+
+	/**
+	 * @return array<string,array{string}>
+	 */
+	public static function provide_hostile_svg_sizes(): array {
+		return array(
+			'huge and underflowing'  => array( '<svg viewBox="0 0 1e30 5e-300"></svg>' ),
+			'huge long side'         => array( '<svg viewBox="0 0 1e30 10"></svg>' ),
+			'just above the ceiling' => array( '<svg viewBox="0 0 1000001 10"></svg>' ),
+			'huge square'            => array( '<svg viewBox="0 0 1e305 1e305"></svg>' ),
+			'tiny short side'        => array( '<svg viewBox="0 0 10 5e-300"></svg>' ),
+			'just below the floor'   => array( '<svg viewBox="0 0 10 0.009"></svg>' ),
+			'tiny square'            => array( '<svg viewBox="0 0 1e-5 1e-5"></svg>' ),
+			'zero side'              => array( '<svg viewBox="0 0 0 10"></svg>' ),
+			'negative side'          => array( '<svg viewBox="0 0 -10 10"></svg>' ),
+			'overflows to INF'       => array( '<svg viewBox="0 0 1e999 10"></svg>' ),
+			'INF text'               => array( '<svg viewBox="0 0 INF 10"></svg>' ),
+			'NaN text'               => array( '<svg viewBox="0 0 NAN 10"></svg>' ),
+			'authored huge width'    => array( '<svg width="1e30" height="1"></svg>' ),
+			'authored huge digits'   => array( '<svg width="' . str_repeat( '9', 400 ) . '" height="1"></svg>' ),
+			'authored tiny height'   => array( '<svg width="100" height="0.001"></svg>' ),
+			'authored zero height'   => array( '<svg width="100" height="0"></svg>' ),
 		);
 	}
 

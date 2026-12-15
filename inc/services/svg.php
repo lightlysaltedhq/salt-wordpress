@@ -161,9 +161,10 @@ function salt_svg_upload_bits( array $upload ) {
 /**
  * An SVG's intrinsic size: its root element's width and height when both are
  * plain lengths (unitless or px), rounded, otherwise its viewBox with its
- * ratio kept, the longer side capped at 10000 either way. null when neither gives a positive,
- * finite size (a percentage-only SVG with no viewBox) or the markup does not
- * parse as an svg document.
+ * ratio kept, the longer side capped at 10000 either way. null when neither
+ * gives a size whose sides are both between 0.01 and 1e6 (a percentage-only SVG
+ * with no viewBox, or an absurd value such as 1e30 or 5e-300) or the markup
+ * does not parse as an svg document.
  *
  * The root is parsed as XML, so a width inside another attribute's value
  * (aria-label="width='5'") or a commented-out svg tag is never read.
@@ -200,13 +201,18 @@ function salt_svg_dimensions( string $svg ): ?array {
 			: array( 0.0, 0.0 );
 	}
 
-	if ( ! is_finite( $size[0] ) || ! is_finite( $size[1] ) || $size[0] <= 0 || $size[1] <= 0 ) {
-		return null;
+	// One range check, before any arithmetic: a side outside 0.01 to 1e6
+	// (1e30, 5e-300, INF, NaN, zero, negative) is no usable size. Inside it,
+	// scaling to the 10000 cap leaves the short side at 1e-4 or more and the
+	// ratio below 1e8, so nothing below can divide by zero or overflow.
+	foreach ( $size as $side ) {
+		if ( ! is_finite( $side ) || $side < 0.01 || $side > 1e6 ) {
+			return null;
+		}
 	}
 
-	// A viewBox such as "0 0 1e30 10" is a valid number but no usable size,
-	// and casting it overflows int: scale the longer side down to 10000,
-	// dividing first so 1e305 * 10000 never overflows to INF.
+	// A large viewBox would record an unusably large size: scale the longer
+	// side down to 10000.
 	$longest = max( $size );
 	if ( $longest > 10000 ) {
 		$size    = array( $size[0] / $longest * 10000, $size[1] / $longest * 10000 );
