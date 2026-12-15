@@ -54,19 +54,48 @@ function salt_collection_sources(): array {
 			'module'    => 'team_member',
 			'linked'    => true,
 		),
+		// Installed only with sector pages on, too (salt_collection_source_installed()).
+		'sectors'      => array(
+			'post_type' => 'sector',
+			'taxonomy'  => null,
+			'module'    => 'sector',
+			'linked'    => true,
+		),
 	);
 }
 
 /**
- * Whether a source is installed: a known source whose module is on.
+ * Whether a source is installed: a known source whose module is on, and
+ * for sectors, with sector pages on (the owner's ruling of 15/12/2026 on
+ * sectors: with them off a sector is listed nowhere).
  *
  * @param string $source Contract source id.
  * @return bool
  */
 function salt_collection_source_installed( string $source ): bool {
 	$known = salt_collection_sources()[ $source ] ?? null;
+	if ( 'sectors' === $source && ! salt_sector_pages_enabled() ) {
+		return false;
+	}
 	return null !== $known && ( null === $known['module'] || salt_module_enabled( $known['module'] ) );
 }
+
+/**
+ * Offer the showcase's sectors source only while sector pages are on
+ * ('acf/load_field'). The generated select carries every choice the
+ * contract gives a site with sector pages (sources.sectors.pages); a stored
+ * sectors value is kept, and its section is skipped, while they are off.
+ *
+ * @param array<string,mixed>|false $field The source select.
+ * @return array<string,mixed>|false
+ */
+function salt_showcase_source_choices( $field ) {
+	if ( is_array( $field ) && is_array( $field['choices'] ?? null ) && ! salt_sector_pages_enabled() ) {
+		unset( $field['choices']['sectors'] );
+	}
+	return $field;
+}
+add_filter( 'acf/load_field/key=field_salt_collection_showcase_source', 'salt_showcase_source_choices' );
 
 /**
  * The collection's index page (the contract's `site.collectionIndexes`), or

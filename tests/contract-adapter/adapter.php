@@ -135,6 +135,7 @@ function salt_adapter_post_types(): array {
 		'posts'        => 'post',
 		'faqs'         => 'faq',
 		'locations'    => 'location',
+		'sectors'      => 'sector',
 	);
 }
 
@@ -746,6 +747,12 @@ function salt_adapter_render_section( array $input, array $ids ): string {
 	}
 	if ( null === $slug ) {
 		salt_adapter_stop( 3, sprintf( 'salt adapter: not shipped: Salt for WordPress has no section for %s%s.', $section, '' !== $source ? ' with source ' . $source : '' ) );
+	}
+
+	// A site offers the sectors source only with sector pages on, under the sectors switch.
+	if ( 'sectors' === $source ) {
+		$GLOBALS['salt_test_fields']['option']['module_sector']       = true;
+		$GLOBALS['salt_test_fields']['option']['module_sector_pages'] = true;
 	}
 
 	if ( 'listing' === $section ) {

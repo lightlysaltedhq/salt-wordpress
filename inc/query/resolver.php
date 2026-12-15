@@ -63,6 +63,12 @@ if ( ! function_exists( 'salt_query_default_args' ) ) {
 				'order'   => 'DESC',
 				'count'   => 3,
 			),
+			// Sector pages' sectors, as an editor orders them (page-attributes), as services are.
+			'sector'      => array(
+				'orderby' => 'menu_order',
+				'order'   => 'ASC',
+				'count'   => -1,
+			),
 		);
 
 		if ( isset( $defaults[ $cpt ] ) ) {
