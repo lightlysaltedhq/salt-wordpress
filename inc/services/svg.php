@@ -57,15 +57,25 @@ function salt_sanitize_svg( string $svg ): string {
  *
  * - 'upload_mimes': ADDS image/svg+xml, gated on current_user_can(
  *   'manage_options' ) — only admins may upload SVGs at all.
- * - 'wp_handle_upload_prefilter': sanitises every uploaded SVG in place;
+ * - 'wp_handle_upload_prefilter' and 'wp_handle_sideload_prefilter':
+ *   sanitise every uploaded SVG in place, whether it arrives through the
+ *   media library or a sideload (wp media import, media_sideload_image());
  *   an unsanitisable file is rejected (error key set), never stored raw.
+ * - 'wp_generate_attachment_metadata': gives an SVG attachment the width
+ *   and height WordPress never records for one, so the logo component can
+ *   size it.
+ *
+ * Hooked on after_setup_theme below, so every booted site has them.
  *
  * @return void
  */
 function salt_svg_upload_filters(): void {
 	add_filter( 'upload_mimes', 'salt_svg_upload_mimes' );
 	add_filter( 'wp_handle_upload_prefilter', 'salt_svg_upload_prefilter' );
+	add_filter( 'wp_handle_sideload_prefilter', 'salt_svg_upload_prefilter' );
+	add_filter( 'wp_generate_attachment_metadata', 'salt_svg_attachment_metadata', 10, 2 );
 }
+add_action( 'after_setup_theme', 'salt_svg_upload_filters' );
 
 /**
  * 'upload_mimes' callback: allow SVG uploads for admins only (SEC04).
@@ -82,7 +92,12 @@ function salt_svg_upload_mimes( array $mimes ): array {
 }
 
 /**
- * 'wp_handle_upload_prefilter' callback: sanitise an uploaded SVG in place.
+ * Upload/sideload prefilter callback: sanitise an uploaded SVG in place.
+ *
+ * A file counts as SVG by its declared type OR its .svg name: WordPress
+ * settles the stored type from the extension after this filter runs, and a
+ * sideload carries no declared type at all, so trusting the type alone
+ * would let an SVG through unsanitised.
  *
  * Reads the temp file, runs salt_sanitize_svg(), and rewrites the file with
  * the clean markup. When sanitisation yields nothing the upload is rejected
@@ -92,7 +107,9 @@ function salt_svg_upload_mimes( array $mimes ): array {
  * @return array<string,mixed>
  */
 function salt_svg_upload_prefilter( array $file ): array {
-	if ( 'image/svg+xml' !== ( $file['type'] ?? '' ) ) {
+	$is_svg = 'image/svg+xml' === ( $file['type'] ?? '' )
+		|| 'svg' === strtolower( pathinfo( (string) ( $file['name'] ?? '' ), PATHINFO_EXTENSION ) );
+	if ( ! $is_svg ) {
 		return $file;
 	}
 
@@ -112,6 +129,79 @@ function salt_svg_upload_prefilter( array $file ): array {
 	file_put_contents( $path, $clean ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Rewriting the upload temp file in place is the documented prefilter pattern.
 
 	return $file;
+}
+
+/**
+ * An SVG's intrinsic size: its root width and height when both are plain
+ * lengths (unitless or px), otherwise its viewBox. null when neither gives a
+ * positive size (a percentage-only SVG with no viewBox).
+ *
+ * @param string $svg SVG markup.
+ * @return array{width:int,height:int}|null
+ */
+function salt_svg_dimensions( string $svg ): ?array {
+	if ( 1 !== preg_match( '/<svg\b[^>]*>/i', $svg, $tag ) ) {
+		return null;
+	}
+
+	$attribute = static function ( string $name ) use ( $tag ): string {
+		return 1 === preg_match( '/\s' . $name . '\s*=\s*(["\'])(.*?)\1/i', $tag[0], $match ) ? trim( $match[2] ) : '';
+	};
+
+	$length = '/^(\d*\.?\d+)(px)?$/i';
+	if ( 1 === preg_match( $length, $attribute( 'width' ), $width ) && 1 === preg_match( $length, $attribute( 'height' ), $height ) ) {
+		$size = array( (float) $width[1], (float) $height[1] );
+	} else {
+		$box  = preg_split( '/[\s,]+/', $attribute( 'viewBox' ), -1, PREG_SPLIT_NO_EMPTY );
+		$size = is_array( $box ) && 4 === count( $box ) && is_numeric( $box[2] ) && is_numeric( $box[3] )
+			? array( (float) $box[2], (float) $box[3] )
+			: array( 0.0, 0.0 );
+	}
+
+	if ( $size[0] <= 0 || $size[1] <= 0 ) {
+		return null;
+	}
+
+	return array(
+		'width'  => max( 1, (int) round( $size[0] ) ),
+		'height' => max( 1, (int) round( $size[1] ) ),
+	);
+}
+
+/**
+ * 'wp_generate_attachment_metadata' callback: record an SVG attachment's
+ * width and height (WordPress records none for SVG), read from the stored,
+ * already sanitised file. Other attachments, and SVG metadata that already
+ * carries a size, pass through untouched. An SVG with no usable size is
+ * logged and keeps its metadata as it was.
+ *
+ * @param array<string,mixed> $metadata      Generated attachment metadata.
+ * @param int                 $attachment_id Attachment ID.
+ * @return array<string,mixed>
+ */
+function salt_svg_attachment_metadata( array $metadata, int $attachment_id ): array {
+	if ( 'image/svg+xml' !== get_post_mime_type( $attachment_id ) ) {
+		return $metadata;
+	}
+	if ( ! empty( $metadata['width'] ) && ! empty( $metadata['height'] ) ) {
+		return $metadata;
+	}
+
+	$path = (string) get_attached_file( $attachment_id );
+	$svg  = ( '' !== $path && is_readable( $path ) )
+		? (string) file_get_contents( $path ) // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local uploaded attachment read during metadata generation.
+		: '';
+	$size = salt_svg_dimensions( $svg );
+
+	if ( null === $size ) {
+		salt_log( sprintf( 'salt_svg_attachment_metadata(): SVG attachment %d has no usable width, height or viewBox, so it has no size.', $attachment_id ) );
+		return $metadata;
+	}
+
+	$metadata['width']  = $size['width'];
+	$metadata['height'] = $size['height'];
+
+	return $metadata;
 }
 
 /**

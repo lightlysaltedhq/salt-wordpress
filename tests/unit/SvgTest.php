@@ -15,6 +15,7 @@ declare(strict_types=1);
 use PHPUnit\Framework\Attributes\DataProvider;
 
 require_once dirname( __DIR__, 2 ) . '/inc/services/svg.php';
+require_once __DIR__ . '/../shims/media.php';
 
 final class SvgTest extends SaltTestCase {
 
@@ -28,6 +29,7 @@ final class SvgTest extends SaltTestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		salt_icon_cache_reset();
+		salt_test_attachments_reset();
 	}
 
 	// -----------------------------------------------------------------------
@@ -123,11 +125,61 @@ final class SvgTest extends SaltTestCase {
 	// Upload filters.
 	// -----------------------------------------------------------------------
 
-	public function test_upload_filters_register_both_hooks(): void {
+	public function test_upload_filters_register_every_hook(): void {
 		salt_svg_upload_filters();
 
-		$this->assertArrayHasKey( 'upload_mimes', $GLOBALS['salt_test_hooks'] );
-		$this->assertArrayHasKey( 'wp_handle_upload_prefilter', $GLOBALS['salt_test_hooks'] );
+		foreach ( array( 'upload_mimes', 'wp_handle_upload_prefilter', 'wp_handle_sideload_prefilter', 'wp_generate_attachment_metadata' ) as $hook ) {
+			$this->assertArrayHasKey( $hook, $GLOBALS['salt_test_hooks'], $hook );
+		}
+	}
+
+	/**
+	 * The filters reach a booted site, not only this test's direct call
+	 * (ID-4469). A fresh PHP process loads the theme the way a site does,
+	 * runs what the theme hooked on after_setup_theme for SVG (the rest of
+	 * that hook needs WordPress functions the shims lack) and drives the
+	 * filters as WordPress would: an
+	 * administrator gets the SVG type, an editor does not, and a sideloaded
+	 * SVG (wp media import declares no type) is sanitised in place. A
+	 * subprocess, because setUp() clears the hooks the bootstrap registered.
+	 */
+	public function test_booted_theme_registers_the_upload_filters(): void {
+		$tmp = (string) tempnam( sys_get_temp_dir(), 'salt-svg-' );
+		file_put_contents( $tmp, self::MALICIOUS_SVG );
+
+		$code = 'require $argv[1]; $out = array( "hooked" => false );'
+			. ' foreach ( $GLOBALS["salt_test_hooks"]["after_setup_theme"] ?? array() as $batch ) {'
+			. ' foreach ( $batch as $entry ) { if ( "salt_svg_upload_filters" === $entry[0] ) { $out["hooked"] = true; $entry[0](); } } }'
+			. ' $GLOBALS["salt_test_user"]["caps"] = array( "edit_posts" );'
+			. ' $out["editor"] = apply_filters( "upload_mimes", array() );'
+			. ' $GLOBALS["salt_test_user"]["caps"] = array( "manage_options" );'
+			. ' $out["admin"] = apply_filters( "upload_mimes", array() );'
+			. ' $out["sideload"] = apply_filters( "wp_handle_sideload_prefilter", array( "name" => "logo.svg", "tmp_name" => $argv[2] ) );'
+			. ' $out["metadata"] = isset( $GLOBALS["salt_test_hooks"]["wp_generate_attachment_metadata"] );'
+			. ' echo json_encode( $out );';
+
+		$command = escapeshellarg( PHP_BINARY ) . ' -r ' . escapeshellarg( $code ) . ' ' . escapeshellarg( __DIR__ . '/../bootstrap.php' ) . ' ' . escapeshellarg( $tmp );
+		$out     = shell_exec( $command ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.system_calls_shell_exec -- test-only subprocess.
+		$stored  = (string) file_get_contents( $tmp );
+		unlink( $tmp );
+
+		$this->assertIsString( $out );
+		$result = json_decode( $out, true );
+		$this->assertIsArray( $result, 'The subprocess must print JSON: ' . $out );
+		$this->assertTrue( $result['hooked'], 'salt_svg_upload_filters() must be hooked on after_setup_theme when the theme loads.' );
+		$this->assertSame( array(), $result['editor'], 'A non-admin still cannot upload SVG.' );
+		$this->assertSame( array( 'svg' => 'image/svg+xml' ), $result['admin'] );
+		$this->assertArrayNotHasKey( 'error', $result['sideload'] );
+		$this->assertTrue( $result['metadata'] );
+		$this->assertStringNotContainsString( '<script', $stored );
+		$this->assertStringNotContainsString( 'onload', $stored );
+		$this->assertStringContainsString( '<path', $stored );
+	}
+
+	public function test_theme_bootstrap_loads_the_svg_service(): void {
+		$boot = (string) file_get_contents( dirname( __DIR__, 2 ) . '/functions.php' );
+
+		$this->assertStringContainsString( "require_once SALT_DIR . '/inc/services/svg.php';", $boot );
 	}
 
 	public function test_upload_mimes_adds_svg_for_admins_only(): void {
@@ -146,6 +198,26 @@ final class SvgTest extends SaltTestCase {
 		);
 
 		$this->assertSame( $file, salt_svg_upload_prefilter( $file ) );
+	}
+
+	public function test_prefilter_sanitises_an_svg_named_file_whatever_its_declared_type(): void {
+		$tmp = (string) tempnam( sys_get_temp_dir(), 'salt-svg-' );
+		file_put_contents( $tmp, self::MALICIOUS_SVG );
+
+		$result = salt_svg_upload_prefilter(
+			array(
+				'name'     => 'Logo.SVG',
+				'type'     => 'application/octet-stream',
+				'tmp_name' => $tmp,
+			)
+		);
+
+		$rewritten = (string) file_get_contents( $tmp );
+		unlink( $tmp );
+
+		$this->assertArrayNotHasKey( 'error', $result );
+		$this->assertStringNotContainsString( '<script', $rewritten );
+		$this->assertStringContainsString( '<path', $rewritten );
 	}
 
 	public function test_prefilter_sanitises_svg_file_in_place(): void {
@@ -185,5 +257,87 @@ final class SvgTest extends SaltTestCase {
 		$this->assertArrayHasKey( 'error', $result );
 		$this->assertNotSame( '', $result['error'] );
 		$this->assertStringContainsString( 'rejected unsanitisable SVG upload', implode( "\n", $this->logs() ) );
+	}
+
+	// -----------------------------------------------------------------------
+	// Attachment size.
+	// -----------------------------------------------------------------------
+
+	/**
+	 * @param string $svg      Root markup.
+	 * @param string $expected "{width}x{height}", or '' for no size.
+	 */
+	#[DataProvider( 'provide_svg_sizes' )]
+	public function test_svg_dimensions( string $svg, string $expected ): void {
+		$size = salt_svg_dimensions( $svg );
+
+		$this->assertSame( $expected, null === $size ? '' : $size['width'] . 'x' . $size['height'] );
+	}
+
+	/**
+	 * @return array<string,array{string,string}>
+	 */
+	public static function provide_svg_sizes(): array {
+		return array(
+			'viewBox only'              => array( '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 150"><path d="M0 0h1"/></svg>', '180x150' ),
+			'viewBox with commas'       => array( '<svg viewBox="0,0,90.4,40.6"></svg>', '90x41' ),
+			'width and height win'      => array( '<svg width="360px" height="300" viewBox="0 0 180 150"></svg>', '360x300' ),
+			'percentages fall to box'   => array( '<svg width="100%" height="100%" viewBox="0 0 180 150"></svg>', '180x150' ),
+			'stroke-width is not width' => array( '<svg stroke-width="2" viewBox="0 0 24 24"></svg>', '24x24' ),
+			'no usable size'            => array( '<svg width="100%"></svg>', '' ),
+			'zero box'                  => array( '<svg viewBox="0 0 0 10"></svg>', '' ),
+			'not svg'                   => array( 'nothing here', '' ),
+		);
+	}
+
+	public function test_svg_attachment_gets_width_and_height_from_its_file(): void {
+		$tmp = (string) tempnam( sys_get_temp_dir(), 'salt-svg-' );
+		file_put_contents( $tmp, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 150"><path d="M0 0h1"/></svg>' );
+		$GLOBALS['salt_test_attachments'][334] = array(
+			'mime' => 'image/svg+xml',
+			'file' => $tmp,
+		);
+
+		$metadata = salt_svg_attachment_metadata( array( 'filesize' => 90 ), 334 );
+		unlink( $tmp );
+
+		$this->assertSame(
+			array(
+				'filesize' => 90,
+				'width'    => 180,
+				'height'   => 150,
+			),
+			$metadata
+		);
+	}
+
+	public function test_attachment_metadata_leaves_other_types_and_sized_svgs_alone(): void {
+		$GLOBALS['salt_test_attachments'][5] = array(
+			'mime' => 'image/png',
+			'file' => '/nonexistent/never-read.png',
+		);
+		$GLOBALS['salt_test_attachments'][6] = array(
+			'mime' => 'image/svg+xml',
+			'file' => '/nonexistent/never-read.svg',
+		);
+
+		$sized = array(
+			'width'  => 40,
+			'height' => 20,
+		);
+
+		$this->assertSame( array(), salt_svg_attachment_metadata( array(), 5 ) );
+		$this->assertSame( $sized, salt_svg_attachment_metadata( $sized, 6 ) );
+		$this->assertSame( array(), $this->logs() );
+	}
+
+	public function test_svg_attachment_without_a_size_is_logged_and_left_alone(): void {
+		$GLOBALS['salt_test_attachments'][7] = array(
+			'mime' => 'image/svg+xml',
+			'file' => '/nonexistent/missing.svg',
+		);
+
+		$this->assertSame( array(), salt_svg_attachment_metadata( array(), 7 ) );
+		$this->assertStringContainsString( 'SVG attachment 7 has no usable width', implode( "\n", $this->logs() ) );
 	}
 }
