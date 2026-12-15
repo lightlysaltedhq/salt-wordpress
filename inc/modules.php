@@ -75,6 +75,27 @@ function salt_module_enabled( string $slug ): bool {
 }
 
 /**
+ * Whether the site has sector pages: the second sectors switch, off by
+ * default, under the sectors module (the owner's ruling of 15/12/2026 on
+ * sectors, which amends SC-035 for sectors only; the contract's
+ * sources.sectors.pages).
+ *
+ * Off, a sector is a name and nothing else (SC-035). On, each sector has a
+ * public page with its summary, introduction and featured image, the
+ * collection-showcase offers the sectors source, and a case study's sector
+ * name links to its page. It needs the sectors module: with that off there
+ * are no sectors to have pages. The 'salt_sector_pages_enabled' filter is
+ * the child/site override point, as 'salt_module_enabled' is for modules.
+ *
+ * @return bool
+ */
+function salt_sector_pages_enabled(): bool {
+	$enabled = salt_module_enabled( 'sector' ) && (bool) salt_option( 'module_sector_pages' );
+
+	return (bool) apply_filters( 'salt_sector_pages_enabled', $enabled );
+}
+
+/**
  * Module slug => CPT name for the CPT-backed modules.
  *
  * Final.
@@ -234,3 +255,7 @@ foreach ( array_keys( salt_module_cpts() ) as $salt_module_slug ) {
 	add_action( 'delete_option_options_module_' . $salt_module_slug, 'salt_rewrite_rules_after_module_switch', 10, 0 );
 }
 unset( $salt_module_slug );
+// Sector pages give the sector post type its addresses, so switching them rebuilds the rules too.
+add_action( 'add_option_options_module_sector_pages', 'salt_rewrite_rules_after_module_switch', 10, 0 );
+add_action( 'update_option_options_module_sector_pages', 'salt_rewrite_rules_after_module_switch', 10, 0 );
+add_action( 'delete_option_options_module_sector_pages', 'salt_rewrite_rules_after_module_switch', 10, 0 );

@@ -146,6 +146,8 @@ final class GeneratedCollectionsTest extends SaltTestCase {
 		}
 		$GLOBALS['salt_test_fields']['option']['module_client'] = true;
 		$GLOBALS['salt_test_fields']['option']['module_sector'] = true;
+		// The committed sectors group is the sector-pages shape (sources.sectors.pages).
+		$GLOBALS['salt_test_fields']['option']['module_sector_pages'] = true;
 		salt_register_cpt_records();
 		$registered = $GLOBALS['salt_test_cpts'] + $GLOBALS['salt_test_post_types'];
 		$supports   = array(

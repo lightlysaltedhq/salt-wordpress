@@ -175,6 +175,17 @@ function salt_render_rich_text_headings( string $html, int $base ): string {
 const SALT_SERVICE_INTRO_ALLOWED = array( 'paragraph', 'bold', 'italic', 'link', 'unordered-list', 'ordered-list' );
 
 /**
+ * The post types whose body is an intro held to SALT_SERVICE_INTRO_ALLOWED:
+ * the service's and the sector's (contract/collections/sectors.json `intro`
+ * has the same list; with sector pages off a sector has no body).
+ *
+ * @return string[]
+ */
+function salt_intro_post_types(): array {
+	return array( 'service', 'sector' );
+}
+
+/**
  * The service intro as drawn: the stored body with paragraphs added
  * (wpautop()) and sanitised to the intro's contract list. No shortcode,
  * oEmbed or other the_content filter runs, so the page shows only what the
@@ -189,14 +200,14 @@ function salt_service_intro_html( string $body ): string {
 }
 
 /**
- * Store a service's body sanitised to the intro's list, so what is stored
+ * Store a service's or sector's body sanitised to the intro's list, so what is stored
  * is what shows ('wp_insert_post_data').
  *
  * @param array<string,mixed> $data Slashed post data about to be stored.
  * @return array<string,mixed>
  */
 function salt_service_intro_on_save( array $data ): array {
-	if ( 'service' === ( $data['post_type'] ?? '' ) && is_string( $data['post_content'] ?? null ) ) {
+	if ( in_array( $data['post_type'] ?? '', salt_intro_post_types(), true ) && is_string( $data['post_content'] ?? null ) ) {
 		$data['post_content'] = wp_slash( salt_sanitize_html( wp_unslash( $data['post_content'] ), SALT_SERVICE_INTRO_ALLOWED ) );
 	}
 	return $data;
@@ -230,7 +241,7 @@ function salt_quicktags_for( array $allowed ): string {
 }
 
 /**
- * The service's own editor offers only what its intro shows: no Add Media
+ * The service's and sector's own editor offers only what the intro shows: no Add Media
  * button, and Text tab buttons for the list alone ('wp_editor_settings').
  * The Visual tab's toolbar and formats are narrowed in
  * salt_tinymce_config().
@@ -240,7 +251,7 @@ function salt_quicktags_for( array $allowed ): string {
  * @return array<string,mixed>
  */
 function salt_service_editor_settings( array $settings, string $editor_id ): array {
-	if ( 'content' !== $editor_id || 'service' !== ( $GLOBALS['typenow'] ?? '' ) ) {
+	if ( 'content' !== $editor_id || ! in_array( $GLOBALS['typenow'] ?? '', salt_intro_post_types(), true ) ) {
 		return $settings;
 	}
 	$settings['media_buttons'] = false;
@@ -313,7 +324,7 @@ function salt_mce_block_formats( ?array $allowed = null ): string {
  * @return array<string,mixed> Modified settings.
  */
 function salt_tinymce_config( array $init, string $editor_id = '' ): array {
-	$allowed = 'content' === $editor_id && 'service' === ( $GLOBALS['typenow'] ?? '' ) ? SALT_SERVICE_INTRO_ALLOWED : null;
+	$allowed = 'content' === $editor_id && in_array( $GLOBALS['typenow'] ?? '', salt_intro_post_types(), true ) ? SALT_SERVICE_INTRO_ALLOWED : null;
 
 	$init['block_formats']                 = salt_mce_block_formats( $allowed );
 	$init['valid_elements']                = salt_mce_valid_elements( $allowed );

@@ -8,7 +8,9 @@
     "faqs": {},
     "locations": {},
     "clients": {},
-    "sectors": {}
+    "sectors": {
+      "pages": true
+    }
   },
   "sections": [],
   "icons": [

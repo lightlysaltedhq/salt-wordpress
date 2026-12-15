@@ -2655,7 +2655,13 @@
     "salt": {
       "collection": "sectors",
       "native": {
-        "title": "title"
+        "title": "title",
+        "summary": "excerpt",
+        "intro": "body",
+        "featuredImage": "featured-image"
+      },
+      "targets": {
+        "summary": 300
       }
     }
   }
