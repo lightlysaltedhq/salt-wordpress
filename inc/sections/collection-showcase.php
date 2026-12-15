@@ -62,8 +62,15 @@ function salt_resolve_section_collection_showcase( array $context ): ?array {
 	$band     = $settings['container'];
 	$flag     = static fn( string $field, bool $fallback ): bool => null === $sub( $field ) ? $fallback : (bool) $sub( $field );
 
+	$cards_style = in_array( $layout, array( 'grid', 'list', 'featured' ), true ) && 'testimonials' !== $source ? $choice( $sub( 'cardStyle' ), array( 'standard', 'caption', 'outline' ), 'standard' ) : 'standard';
+	$fallback    = in_array( $source, array( 'services', 'sectors' ), true ) && in_array( $layout, array( 'grid', 'list', 'featured' ), true ) && $flag( 'imageFallback', false );
+	$counted     = 'sectors' === $source && in_array( $layout, array( 'grid', 'list', 'featured' ), true ) && $flag( 'showCount', false );
+	$filter      = salt_collection_showcase_filter( $source, $layout, $choice( $sub( 'filter' ), array( 'sectors', 'services' ), 'none' ) );
+	$posts       = null !== $filter ? $filter['posts'] : salt_collection_query( $source );
+	$studies     = $fallback || $counted ? salt_case_studies_in_order() : array();
+
 	$cards = array();
-	foreach ( salt_collection_query( $source ) as $i => $post ) {
+	foreach ( $posts as $i => $post ) {
 		// The image slot (contract/image-sizes.json placements): a list or a
 		// featured lead card is the content slot, any other grid card the card
 		// slot at the showcase's columns; a quote's photo is a thumb, and an
@@ -81,6 +88,17 @@ function salt_resolve_section_collection_showcase( array $context ): ?array {
 			)
 		);
 		if ( null !== $card ) {
+			// A borrowed picture is the card's alone (imageFallback): the
+			// item's own thumbnail is never changed.
+			if ( $fallback && null === $card['image'] && '' !== $sizes && $post instanceof WP_Post ) {
+				$borrowed      = salt_collection_borrowed_image( $post, $source, $studies );
+				$card['image'] = $borrowed > 0 ? salt_image_contract( $borrowed, $sizes ) : null;
+			}
+			if ( $counted && $post instanceof WP_Post ) {
+				$count        = salt_sector_project_count( $post, $studies );
+				$labels       = salt_contract_labels();
+				$card['meta'] = $count > 0 ? salt_contract_n_of( (string) ( 1 === $count ? $labels['projectCountOne'] ?? '' : $labels['projectCount'] ?? '' ), $count, $count ) : null;
+			}
 			$card['post'] = $post;
 			$cards[]      = $card;
 		}
@@ -127,6 +145,22 @@ function salt_resolve_section_collection_showcase( array $context ): ?array {
 	}
 
 	salt_collection_schema( $source, $cards );
+
+	// A case study's line (after the schema, which names the client): the
+	// filter's own terms while it is on, otherwise the card line's choice.
+	if ( 'case-studies' === $source ) {
+		$line = $choice( $sub( 'cardLine' ), array( 'client', 'sectors', 'services', 'none' ), 'client' );
+		foreach ( $cards as $c => $card ) {
+			if ( null !== $filter ) {
+				$terms                = $filter['carried'][ (int) $card['post']->ID ] ?? array();
+				$cards[ $c ]['meta']  = array() !== $terms ? implode( ', ', array_column( $terms, 'name' ) ) : null;
+				$cards[ $c ]['terms'] = array_column( $terms, 'slug' );
+			} else {
+				$cards[ $c ]['meta'] = salt_case_study_card_line( $card['post'], $line, $card['meta'] );
+			}
+		}
+	}
+
 	$cards = array_map(
 		static function ( array $card ): array {
 			unset( $card['post'] );
@@ -155,18 +189,23 @@ function salt_resolve_section_collection_showcase( array $context ): ?array {
 	return array(
 		'section' => $wrapper,
 		'props'   => array(
-			'eyebrow' => $text( $sub( 'eyebrow' ) ),
-			'heading' => $heading,
-			'intro'   => $text( $sub( 'intro' ) ),
-			'source'  => $source,
-			'layout'  => $layout,
-			'columns' => $columns,
-			'cards'   => $cards,
-			'groups'  => $groups,
-			'results' => $results,
-			'viewAll' => $view_all,
-			'labels'  => salt_contract_labels(),
-			'arrow'   => salt_contract_arrow(),
+			'eyebrow'   => $text( $sub( 'eyebrow' ) ),
+			'heading'   => $heading,
+			'intro'     => $text( $sub( 'intro' ) ),
+			'source'    => $source,
+			'layout'    => $layout,
+			'columns'   => $columns,
+			'cardStyle' => 'standard' !== $cards_style ? $cards_style : null,
+			'filter'    => null !== $filter ? array(
+				'kind'  => $filter['kind'],
+				'terms' => $filter['terms'],
+			) : null,
+			'cards'     => $cards,
+			'groups'    => $groups,
+			'results'   => $results,
+			'viewAll'   => $view_all,
+			'labels'    => salt_contract_labels(),
+			'arrow'     => salt_contract_arrow(),
 		),
 		// A renderable background takes the priority image over the block's
 		// own, the first card's image (none in an accordion or an index).
@@ -218,4 +257,75 @@ function salt_collection_index_groups( array $cards, string $taxonomy ): array {
 		);
 	}
 	return $groups;
+}
+
+/**
+ * The showcase's filter, when it is on (markup/collection-showcase.json,
+ * the filter group's when): case studies in the grid or list layout,
+ * filtered by sectors or services, whose selected items carry two or more
+ * of its terms. Only then is every item the query selects drawn, its count
+ * not applied, and the filter's script enqueued; otherwise null, and the
+ * section draws as it would with no filter.
+ *
+ * @param string $source Contract source id.
+ * @param string $layout The section's layout.
+ * @param string $kind   sectors|services|none.
+ * @return array{kind: string, posts: WP_Post[], terms: array<int,array{slug: string, name: string}>, carried: array<int,array<int,array{id: int, slug: string, name: string, order: int}>>}|null
+ */
+function salt_collection_showcase_filter( string $source, string $layout, string $kind ): ?array {
+	if ( 'case-studies' !== $source || ! in_array( $layout, array( 'grid', 'list' ), true ) || ! in_array( $kind, array( 'sectors', 'services' ), true ) ) {
+		return null;
+	}
+
+	$posts   = salt_collection_query( $source, true );
+	$carried = array();
+	$terms   = array();
+	foreach ( $posts as $post ) {
+		$carried[ (int) $post->ID ] = salt_case_study_terms( $post, $kind );
+		foreach ( $carried[ (int) $post->ID ] as $term ) {
+			$terms[ $term['id'] ] = $term;
+		}
+	}
+	if ( count( $terms ) < 2 ) {
+		return null;
+	}
+
+	salt_enqueue_collection_filter();
+	return array(
+		'kind'    => $kind,
+		'posts'   => $posts,
+		'terms'   => array_map(
+			static fn( array $term ): array => array(
+				'slug' => $term['slug'],
+				'name' => $term['name'],
+			),
+			salt_case_study_terms_sorted( array_values( $terms ) )
+		),
+		'carried' => $carried,
+	);
+}
+
+/**
+ * A case study's card line, by the showcase's cardLine: its client (the
+ * card's line as built), its sector's name, its services' names joined by a
+ * comma and a space, or none.
+ *
+ * @param WP_Post     $work   The case study.
+ * @param string      $line   client|sectors|services|none.
+ * @param string|null $client The client line the card was built with.
+ * @return string|null
+ */
+function salt_case_study_card_line( WP_Post $work, string $line, ?string $client ): ?string {
+	switch ( $line ) {
+		case 'sectors':
+			$sector = salt_case_study_name( (int) $work->ID, 'sector' );
+			return '' !== $sector ? $sector : null;
+		case 'services':
+			$names = array_column( salt_case_study_terms( $work, 'services' ), 'name' );
+			return array() !== $names ? implode( ', ', $names ) : null;
+		case 'none':
+			return null;
+		default:
+			return $client;
+	}
 }

@@ -135,6 +135,7 @@ function salt_adapter_post_types(): array {
 		'posts'        => 'post',
 		'faqs'         => 'faq',
 		'locations'    => 'location',
+		'sectors'      => 'sector',
 	);
 }
 
@@ -330,6 +331,12 @@ function salt_adapter_seed_collections( array $collections, array $media ): arra
 	$types  = salt_adapter_post_types();
 	$places = salt_adapter_native_places();
 	$terms  = array();
+	$links  = array();
+
+	$sector_ids = array_flip( array_map( static fn( $item ): string => (string) ( $item['id'] ?? '' ), (array) ( $collections['sectors'] ?? array() ) ) );
+	if ( array() !== $sector_ids ) {
+		$GLOBALS['salt_test_fields']['option']['module_sector'] = 1; // The site has sectors on.
+	}
 	foreach ( $collections as $collection => $items ) {
 		$native = $places[ (string) $collection ] ?? array();
 		$parts  = salt_adapter_card_parts( (string) $collection );
@@ -367,6 +374,18 @@ function salt_adapter_seed_collections( array $collections, array $media ): arra
 			}
 			foreach ( $item as $key => $value ) {
 				if ( in_array( $key, array( 'id', 'title', 'href', 'image', 'date' ), true ) ) {
+					continue;
+				}
+				// A case study's sector (an id in collections.sectors) and
+				// services point at records seeded later in the case, so they
+				// are linked once every collection is in; protected is the
+				// post's password.
+				if ( 'case-studies' === $collection && ( 'services' === $key || ( 'sector' === $key && isset( $sector_ids[ (string) $value ] ) ) ) ) {
+					$links[ $next ][ $key ] = $value;
+					continue;
+				}
+				if ( 'case-studies' === $collection && 'protected' === $key ) {
+					$post->post_password = $value ? 'protected' : '';
 					continue;
 				}
 				// An item's topics, as the fixtures give them ({ title }), are terms in the source's taxonomy.
@@ -415,6 +434,14 @@ function salt_adapter_seed_collections( array $collections, array $media ): arra
 				$GLOBALS['salt_test_permalinks'][ $next ] = (string) $item['href'];
 			}
 			$ids[ (string) $collection ][ (string) ( $item['id'] ?? '' ) ] = $next++;
+		}
+	}
+	foreach ( $links as $post_id => $link ) {
+		if ( isset( $link['sector'] ) ) {
+			$GLOBALS['salt_test_meta'][ $post_id ]['sectorRecord'] = (int) ( $ids['sectors'][ (string) $link['sector'] ] ?? 0 );
+		}
+		if ( isset( $link['services'] ) ) {
+			$GLOBALS['salt_test_fields'][ (string) $post_id ]['services'] = array_values( array_filter( array_map( static fn( $id ): int => (int) ( $ids['services'][ (string) $id ] ?? 0 ), (array) $link['services'] ) ) );
 		}
 	}
 	return $ids;

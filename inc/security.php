@@ -67,6 +67,9 @@ function salt_security_headers( ?string $page = null ): array {
 	if ( function_exists( 'salt_header_noscript_css' ) ) {
 		$styles .= " 'sha256-" . base64_encode( hash( 'sha256', salt_header_noscript_css(), true ) ) . "'"; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- A CSP hash source is base64 by definition.
 	}
+	if ( function_exists( 'salt_filter_noscript_css' ) ) {
+		$styles .= " 'sha256-" . base64_encode( hash( 'sha256', salt_filter_noscript_css(), true ) ) . "'"; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- A CSP hash source is base64 by definition.
+	}
 
 	// WordPress 7.2's admin bar draws core's icons as inline SVGs, and every
 	// one that carries a style attribute carries style="fill: none"

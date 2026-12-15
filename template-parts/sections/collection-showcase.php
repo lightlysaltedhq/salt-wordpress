@@ -31,7 +31,13 @@ $salt_labels  = (array) ( $salt_props['labels'] ?? array() );
 $salt_arrow   = $salt_props['arrow'] ?? null;
 $salt_arrow_h = null !== $salt_arrow ? '<span class="salt-arrow" aria-hidden="true">&#x2060;' . esc_html( (string) $salt_arrow ) . '</span>' : '';
 
-echo '<div class="salt-block" data-block="collection-showcase" data-source="' . esc_attr( $salt_source ) . '">';
+$salt_filter = is_array( $salt_props['filter'] ?? null ) ? $salt_props['filter'] : null;
+
+printf(
+	'<div class="salt-block" data-block="collection-showcase" data-source="%1$s"%2$s>',
+	esc_attr( $salt_source ),
+	null !== $salt_filter ? ' data-filter="' . esc_attr( (string) $salt_filter['kind'] ) . '"' : ''
+);
 
 if ( null !== ( $salt_props['eyebrow'] ?? null ) ) {
 	echo '<p class="salt-eyebrow">' . esc_html( (string) $salt_props['eyebrow'] ) . '</p>';
@@ -41,6 +47,19 @@ if ( null !== $salt_heading ) {
 }
 if ( null !== ( $salt_props['intro'] ?? null ) ) {
 	echo '<p class="salt-intro">' . esc_html( (string) $salt_props['intro'] ) . '</p>';
+}
+
+// The filter group, drawn visible with All pressed, and its empty status;
+// every choice after that is the script's (assets/src/js/sections/filter.js).
+if ( null !== $salt_filter ) {
+	$salt_filter_label = 'sectors' === $salt_filter['kind'] ? ( $salt_labels['filterSectors'] ?? '' ) : ( $salt_labels['filterServices'] ?? '' );
+	echo '<div class="salt-filter" role="group" aria-label="' . esc_attr( (string) $salt_filter_label ) . '">';
+	echo '<button type="button" class="salt-filter__button" aria-pressed="true" data-term="">' . esc_html( (string) ( $salt_labels['filterAll'] ?? '' ) ) . '</button>';
+	foreach ( (array) $salt_filter['terms'] as $salt_term ) {
+		echo '<button type="button" class="salt-filter__button" aria-pressed="false" data-term="' . esc_attr( (string) $salt_term['slug'] ) . '">' . esc_html( (string) $salt_term['name'] ) . '</button>';
+	}
+	echo '</div>';
+	echo '<p class="salt-sr-only" role="status"></p>';
 }
 
 $salt_index_list = static function ( array $cards ): void {
@@ -86,13 +105,18 @@ if ( 'index' === $salt_layout ) {
 	echo '</div>';
 } else {
 	printf(
-		'<ul class="salt-grid salt-showcase" role="list" data-layout="%1$s"%2$s>',
+		'<ul class="salt-grid salt-showcase" role="list" data-layout="%1$s"%2$s%3$s>',
 		esc_attr( $salt_layout ),
-		'list' !== $salt_layout ? ' data-columns="' . esc_attr( (string) $salt_props['columns'] ) . '"' : ''
+		'list' !== $salt_layout ? ' data-columns="' . esc_attr( (string) $salt_props['columns'] ) . '"' : '',
+		null !== ( $salt_props['cardStyle'] ?? null ) ? ' data-card-style="' . esc_attr( (string) $salt_props['cardStyle'] ) . '"' : ''
 	);
 	foreach ( array_values( (array) $salt_props['cards'] ) as $salt_i => $salt_card ) {
 		$salt_lead = 'featured' === $salt_layout && 0 === $salt_i;
-		echo $salt_lead ? '<li data-featured="true">' : '<li>';
+		if ( null !== $salt_filter ) {
+			echo '<li data-terms="' . esc_attr( implode( ' ', (array) ( $salt_card['terms'] ?? array() ) ) ) . '">';
+		} else {
+			echo $salt_lead ? '<li data-featured="true">' : '<li>';
+		}
 		salt_component(
 			'contract-card',
 			array(
