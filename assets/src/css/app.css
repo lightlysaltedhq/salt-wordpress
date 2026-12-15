@@ -106,6 +106,15 @@
 	--color-brand-strong: var(--color-primary-700);
 	--color-brand-tint: var(--color-primary-50);
 	--color-on-brand: var(--color-on-primary-600);
+
+	/* The contract's optional brand text roles (salt-contract 3.2.0,
+	   token-layer.json): link text under the pointer, held to 4.5:1 on
+	   surface and surface-alt, and brand-register text on the brand tint,
+	   held to 4.5:1 on brand-tint. Each takes a ramp step at least as far
+	   from its ground as brand-strong in every mode; the conformance census
+	   measures both for every seed. */
+	--color-link-hover: var(--color-primary-700);
+	--color-on-brand-tint: var(--color-primary-700);
 	--color-accent: var(--color-accent-600);
 	--color-on-accent: #f8fafc;
 	--color-border: var(--color-neutral-200);
@@ -354,6 +363,8 @@
 	--color-brand-strong: var(--color-primary-300);
 	--color-brand-tint: var(--color-primary-950);
 	--color-on-brand: var(--color-on-primary-400);
+	--color-link-hover: var(--color-primary-300);
+	--color-on-brand-tint: var(--color-primary-300);
 	--color-border: var(--color-neutral-800);
 	--color-focus: var(--color-primary-400);
 }
@@ -582,6 +593,8 @@ img:is([sizes="auto" i], [sizes^="auto," i]) {
 	--color-brand: var(--color-primary-700);
 	--color-brand-strong: var(--color-primary-800);
 	--color-on-brand: var(--color-on-primary-700);
+	--color-link-hover: var(--color-primary-800);
+	--color-on-brand-tint: var(--color-primary-800);
 	--color-focus: #000;
 }
 
@@ -595,6 +608,8 @@ img:is([sizes="auto" i], [sizes^="auto," i]) {
 	--color-brand: var(--color-primary-200);
 	--color-brand-strong: var(--color-primary-100);
 	--color-on-brand: var(--color-on-primary-200);
+	--color-link-hover: var(--color-primary-100);
+	--color-on-brand-tint: var(--color-primary-100);
 	--color-focus: #fff;
 }
 
@@ -606,6 +621,8 @@ img:is([sizes="auto" i], [sizes^="auto," i]) {
 	--color-brand-strong: var(--color-neutral-700);
 	--color-brand-tint: var(--color-neutral-50);
 	--color-on-brand: #f8fafc;
+	--color-link-hover: var(--color-neutral-700);
+	--color-on-brand-tint: var(--color-neutral-700);
 	--color-accent: var(--color-neutral-600);
 	--color-focus: var(--color-neutral-700);
 	--color-success: oklch(45% 0 0deg);
@@ -624,6 +641,8 @@ img:is([sizes="auto" i], [sizes^="auto," i]) {
 	--color-brand-strong: var(--color-neutral-300);
 	--color-brand-tint: var(--color-neutral-900);
 	--color-on-brand: #0f172a;
+	--color-link-hover: var(--color-neutral-300);
+	--color-on-brand-tint: var(--color-neutral-300);
 	--color-focus: var(--color-neutral-400);
 }
 
@@ -631,6 +650,8 @@ img:is([sizes="auto" i], [sizes^="auto," i]) {
 	--color-brand: var(--color-neutral-700);
 	--color-brand-strong: var(--color-neutral-800);
 	--color-on-brand: #f8fafc;
+	--color-link-hover: var(--color-neutral-800);
+	--color-on-brand-tint: var(--color-neutral-800);
 	--color-focus: #000;
 }
 
@@ -638,5 +659,7 @@ img:is([sizes="auto" i], [sizes^="auto," i]) {
 	--color-brand: var(--color-neutral-200);
 	--color-brand-strong: var(--color-neutral-100);
 	--color-on-brand: #0f172a;
+	--color-link-hover: var(--color-neutral-100);
+	--color-on-brand-tint: var(--color-neutral-100);
 	--color-focus: #fff;
 }
