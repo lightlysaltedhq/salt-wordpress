@@ -203,10 +203,11 @@ function salt_svg_dimensions( string $svg ): ?array {
 	}
 
 	// A viewBox such as "0 0 1e30 10" is a valid number but no usable size,
-	// and casting it overflows int: scale the longer side down to 10000.
+	// and casting it overflows int: scale the longer side down to 10000,
+	// dividing first so 1e305 * 10000 never overflows to INF.
 	$longest = max( $size );
 	if ( $longest > 10000 ) {
-		$size    = array( $size[0] * 10000 / $longest, $size[1] * 10000 / $longest );
+		$size    = array( $size[0] / $longest * 10000, $size[1] / $longest * 10000 );
 		$longest = 10000;
 	}
 

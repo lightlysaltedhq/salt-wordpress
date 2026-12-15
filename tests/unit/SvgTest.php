@@ -328,6 +328,8 @@ final class SvgTest extends SaltTestCase {
 			'zero box'                  => array( '<svg viewBox="0 0 0 10"></svg>', '' ),
 			'absurd box is capped'      => array( '<svg viewBox="0 0 1e30 10"></svg>', '10000x1' ),
 			'absurd box keeps ratio'    => array( '<svg viewBox="0 0 40000 20000"></svg>', '10000x5000' ),
+			'huge square box is capped' => array( '<svg viewBox="0 0 1e305 1e305"></svg>', '10000x10000' ),
+			'huge box keeps its ratio'  => array( '<svg viewBox="0 0 1e305 5e304"></svg>', '10000x5000' ),
 			'infinite box'              => array( '<svg viewBox="0 0 1e999 10"></svg>', '' ),
 			'width inside another attr' => array( '<svg aria-label="x width=\'5\' height=\'5\'" viewBox="0 0 180 150"></svg>', '180x150' ),
 			'angle bracket in a value'  => array( '<svg data-note="a>b" width="40" height="20"></svg>', '40x20' ),
