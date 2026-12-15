@@ -57,15 +57,30 @@ function salt_sanitize_svg( string $svg ): string {
  *
  * - 'upload_mimes': ADDS image/svg+xml, gated on current_user_can(
  *   'manage_options' ) — only admins may upload SVGs at all.
- * - 'wp_handle_upload_prefilter': sanitises every uploaded SVG in place;
+ * - 'wp_handle_upload_prefilter' and 'wp_handle_sideload_prefilter':
+ *   sanitise every uploaded SVG in place, whether it arrives through the
+ *   media library or a sideload (wp media import, media_sideload_image());
  *   an unsanitisable file is rejected (error key set), never stored raw.
+ * - 'wp_upload_bits': refuses an SVG outright on the raw-bytes path
+ *   (XML-RPC metaWeblog.newMediaObject, the WordPress Importer, any plugin
+ *   calling wp_upload_bits()), which runs no prefilter and writes the bytes
+ *   it was given, not any the filter returns.
+ * - 'wp_generate_attachment_metadata': gives an SVG attachment the width
+ *   and height WordPress never records for one, so the logo component can
+ *   size it.
+ *
+ * Hooked on after_setup_theme below, so every booted site has them.
  *
  * @return void
  */
 function salt_svg_upload_filters(): void {
 	add_filter( 'upload_mimes', 'salt_svg_upload_mimes' );
 	add_filter( 'wp_handle_upload_prefilter', 'salt_svg_upload_prefilter' );
+	add_filter( 'wp_handle_sideload_prefilter', 'salt_svg_upload_prefilter' );
+	add_filter( 'wp_upload_bits', 'salt_svg_upload_bits' );
+	add_filter( 'wp_generate_attachment_metadata', 'salt_svg_attachment_metadata', 10, 2 );
 }
+add_action( 'after_setup_theme', 'salt_svg_upload_filters' );
 
 /**
  * 'upload_mimes' callback: allow SVG uploads for admins only (SEC04).
@@ -82,7 +97,12 @@ function salt_svg_upload_mimes( array $mimes ): array {
 }
 
 /**
- * 'wp_handle_upload_prefilter' callback: sanitise an uploaded SVG in place.
+ * Upload/sideload prefilter callback: sanitise an uploaded SVG in place.
+ *
+ * A file counts as SVG by its declared type OR its .svg name: WordPress
+ * settles the stored type from the extension after this filter runs, and a
+ * sideload carries no declared type at all, so trusting the type alone
+ * would let an SVG through unsanitised.
  *
  * Reads the temp file, runs salt_sanitize_svg(), and rewrites the file with
  * the clean markup. When sanitisation yields nothing the upload is rejected
@@ -92,7 +112,9 @@ function salt_svg_upload_mimes( array $mimes ): array {
  * @return array<string,mixed>
  */
 function salt_svg_upload_prefilter( array $file ): array {
-	if ( 'image/svg+xml' !== ( $file['type'] ?? '' ) ) {
+	$is_svg = 'image/svg+xml' === ( $file['type'] ?? '' )
+		|| 'svg' === strtolower( pathinfo( (string) ( $file['name'] ?? '' ), PATHINFO_EXTENSION ) );
+	if ( ! $is_svg ) {
 		return $file;
 	}
 
@@ -112,6 +134,150 @@ function salt_svg_upload_prefilter( array $file ): array {
 	file_put_contents( $path, $clean ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Rewriting the upload temp file in place is the documented prefilter pattern.
 
 	return $file;
+}
+
+/**
+ * 'wp_upload_bits' callback: refuse an SVG written through wp_upload_bits().
+ *
+ * WordPress writes the bytes it was handed whatever this filter returns, so
+ * the file cannot be sanitised here; a string return is the only way to stop
+ * it, and WordPress reports that string as the upload error. SVGs therefore
+ * come in only through the media library or a sideload, both sanitised by
+ * salt_svg_upload_prefilter().
+ *
+ * @param array<string,mixed> $upload Upload bits (name, bits, time).
+ * @return array<string,mixed>|string The upload untouched, or the refusal.
+ */
+function salt_svg_upload_bits( array $upload ) {
+	if ( 'svg' !== strtolower( pathinfo( (string) ( $upload['name'] ?? '' ), PATHINFO_EXTENSION ) ) ) {
+		return $upload;
+	}
+
+	salt_log( sprintf( 'salt_svg_upload_bits(): refused SVG "%s" written without sanitisation (SEC04).', (string) $upload['name'] ) );
+
+	return __( 'SVG files can only be uploaded through the media library, where they are sanitised.', 'salt' );
+}
+
+/**
+ * An SVG's intrinsic size: its root element's width and height when both are
+ * plain lengths (unitless or px), rounded, otherwise its viewBox with its
+ * ratio kept, the longer side capped at 10000 either way. null when neither
+ * gives a size whose sides are both between 0.01 and 1e6 (a percentage-only SVG
+ * with no viewBox, or an absurd value such as 1e30 or 5e-300) or the markup
+ * does not parse as an svg document.
+ *
+ * The root is parsed as XML, so a width inside another attribute's value
+ * (aria-label="width='5'") or a commented-out svg tag is never read.
+ *
+ * @param string $svg SVG markup.
+ * @return array{width:int,height:int}|null
+ */
+function salt_svg_dimensions( string $svg ): ?array {
+	if ( '' === trim( $svg ) ) {
+		return null;
+	}
+
+	$document = new DOMDocument();
+	$previous = libxml_use_internal_errors( true );
+	$loaded   = $document->loadXML( $svg, LIBXML_NONET );
+	libxml_clear_errors();
+	libxml_use_internal_errors( $previous );
+
+	$roots = $loaded ? ( new DOMXPath( $document ) )->query( '/*[local-name()="svg"]' ) : false;
+	$root  = false !== $roots ? $roots->item( 0 ) : null;
+	if ( ! $root instanceof DOMElement ) {
+		return null;
+	}
+
+	$length = '/^(\d*\.?\d+)(px)?$/i';
+	if ( 1 === preg_match( $length, trim( $root->getAttribute( 'width' ) ), $width ) && 1 === preg_match( $length, trim( $root->getAttribute( 'height' ) ), $height ) ) {
+		$size     = array( (float) $width[1], (float) $height[1] );
+		$authored = true;
+	} else {
+		$authored = false;
+		$box      = preg_split( '/[\s,]+/', trim( $root->getAttribute( 'viewBox' ) ), -1, PREG_SPLIT_NO_EMPTY );
+		$size     = is_array( $box ) && 4 === count( $box ) && is_numeric( $box[2] ) && is_numeric( $box[3] )
+			? array( (float) $box[2], (float) $box[3] )
+			: array( 0.0, 0.0 );
+	}
+
+	// One range check, before any arithmetic: a side outside 0.01 to 1e6
+	// (1e30, 5e-300, INF, NaN, zero, negative) is no usable size. Inside it,
+	// scaling to the 10000 cap leaves the short side at 1e-4 or more and the
+	// ratio below 1e8, so nothing below can divide by zero or overflow.
+	foreach ( $size as $side ) {
+		if ( ! is_finite( $side ) || $side < 0.01 || $side > 1e6 ) {
+			return null;
+		}
+	}
+
+	// A large viewBox would record an unusably large size: scale the longer
+	// side down to 10000.
+	$longest = max( $size );
+	if ( $longest > 10000 ) {
+		$size    = array( $size[0] / $longest * 10000, $size[1] / $longest * 10000 );
+		$longest = 10000;
+	}
+
+	// Rounding a fractional viewBox can skew its ratio (0 0 2.5 1 would record
+	// 3x1), so scale it by the smallest whole factor, up to 99 and within the
+	// cap, that rounds to within 0.5% of the true ratio (5x2). An authored
+	// width and height is the size the SVG should render at, so it is only
+	// rounded: scaling it would insert the image two or three times too big.
+	$scaled = static function ( int $factor ) use ( $size ): array {
+		return array( max( 1, (int) round( $size[0] * $factor ) ), max( 1, (int) round( $size[1] * $factor ) ) );
+	};
+	$ratio  = $size[0] / $size[1];
+	$factor = 1;
+	while ( ! $authored && $factor < 99 && $longest * ( $factor + 1 ) <= 10000 ) {
+		$pair = $scaled( $factor );
+		if ( abs( $pair[0] / $pair[1] - $ratio ) <= $ratio * 0.005 ) {
+			break;
+		}
+		++$factor;
+	}
+	$pair = $scaled( $factor );
+
+	return array(
+		'width'  => $pair[0],
+		'height' => $pair[1],
+	);
+}
+
+/**
+ * 'wp_generate_attachment_metadata' callback: record an SVG attachment's
+ * width and height (WordPress records none for SVG), read from the stored,
+ * already sanitised file. Other attachments, and SVG metadata that already
+ * carries a size, pass through untouched. An SVG with no usable size is
+ * logged and keeps its metadata as it was.
+ *
+ * @param array<string,mixed> $metadata      Generated attachment metadata.
+ * @param int                 $attachment_id Attachment ID.
+ * @return array<string,mixed>
+ */
+function salt_svg_attachment_metadata( array $metadata, int $attachment_id ): array {
+	if ( 'image/svg+xml' !== get_post_mime_type( $attachment_id ) ) {
+		return $metadata;
+	}
+	if ( ! empty( $metadata['width'] ) && ! empty( $metadata['height'] ) ) {
+		return $metadata;
+	}
+
+	$path = (string) get_attached_file( $attachment_id );
+	$svg  = ( '' !== $path && is_readable( $path ) )
+		? (string) file_get_contents( $path ) // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local uploaded attachment read during metadata generation.
+		: '';
+	$size = salt_svg_dimensions( $svg );
+
+	if ( null === $size ) {
+		salt_log( sprintf( 'salt_svg_attachment_metadata(): SVG attachment %d has no usable width, height or viewBox, so it has no size.', $attachment_id ) );
+		return $metadata;
+	}
+
+	$metadata['width']  = $size['width'];
+	$metadata['height'] = $size['height'];
+
+	return $metadata;
 }
 
 /**

@@ -9,6 +9,8 @@
  *         'height' => int,     Intrinsic height.
  *         'srcset' => string,  '' makes wp_get_attachment_image_srcset() return false.
  *         'alt'    => string,  _wp_attachment_image_alt meta.
+ *         'mime'   => string,  Post mime type (get_post_mime_type()).
+ *         'file'   => string,  Path of the stored file (get_attached_file()).
  *     ),
  * );
  *
@@ -142,5 +144,31 @@ if ( ! function_exists( 'wp_get_attachment_metadata' ) ) {
 			'height' => (int) ( $fixture['height'] ?? 0 ),
 			'sizes'  => $sizes,
 		);
+	}
+}
+
+if ( ! function_exists( 'get_post_mime_type' ) ) {
+	/**
+	 * get_post_mime_type shim — the attachment fixture's `mime`.
+	 *
+	 * @param int $post_id Attachment ID.
+	 * @return string|false
+	 */
+	function get_post_mime_type( int $post_id ) {
+		$mime = $GLOBALS['salt_test_attachments'][ $post_id ]['mime'] ?? '';
+		return '' !== $mime ? (string) $mime : false;
+	}
+}
+
+if ( ! function_exists( 'get_attached_file' ) ) {
+	/**
+	 * get_attached_file shim — the attachment fixture's `file`.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 * @return string|false
+	 */
+	function get_attached_file( int $attachment_id ) {
+		$file = $GLOBALS['salt_test_attachments'][ $attachment_id ]['file'] ?? '';
+		return '' !== $file ? (string) $file : false;
 	}
 }
