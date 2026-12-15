@@ -160,8 +160,8 @@ function salt_svg_upload_bits( array $upload ) {
 
 /**
  * An SVG's intrinsic size: its root element's width and height when both are
- * plain lengths (unitless or px), otherwise its viewBox, with the longer side
- * capped at 10000 and the ratio kept. null when neither gives a positive,
+ * plain lengths (unitless or px), rounded, otherwise its viewBox with its
+ * ratio kept, the longer side capped at 10000 either way. null when neither gives a positive,
  * finite size (a percentage-only SVG with no viewBox) or the markup does not
  * parse as an svg document.
  *
@@ -190,10 +190,12 @@ function salt_svg_dimensions( string $svg ): ?array {
 
 	$length = '/^(\d*\.?\d+)(px)?$/i';
 	if ( 1 === preg_match( $length, trim( $root->getAttribute( 'width' ) ), $width ) && 1 === preg_match( $length, trim( $root->getAttribute( 'height' ) ), $height ) ) {
-		$size = array( (float) $width[1], (float) $height[1] );
+		$size     = array( (float) $width[1], (float) $height[1] );
+		$authored = true;
 	} else {
-		$box  = preg_split( '/[\s,]+/', trim( $root->getAttribute( 'viewBox' ) ), -1, PREG_SPLIT_NO_EMPTY );
-		$size = is_array( $box ) && 4 === count( $box ) && is_numeric( $box[2] ) && is_numeric( $box[3] )
+		$authored = false;
+		$box      = preg_split( '/[\s,]+/', trim( $root->getAttribute( 'viewBox' ) ), -1, PREG_SPLIT_NO_EMPTY );
+		$size     = is_array( $box ) && 4 === count( $box ) && is_numeric( $box[2] ) && is_numeric( $box[3] )
 			? array( (float) $box[2], (float) $box[3] )
 			: array( 0.0, 0.0 );
 	}
@@ -211,15 +213,17 @@ function salt_svg_dimensions( string $svg ): ?array {
 		$longest = 10000;
 	}
 
-	// Rounding a fractional size can skew its ratio (0 0 2.5 1 would record
+	// Rounding a fractional viewBox can skew its ratio (0 0 2.5 1 would record
 	// 3x1), so scale it by the smallest whole factor, up to 99 and within the
-	// cap, that rounds to within 0.5% of the true ratio (5x2).
+	// cap, that rounds to within 0.5% of the true ratio (5x2). An authored
+	// width and height is the size the SVG should render at, so it is only
+	// rounded: scaling it would insert the image two or three times too big.
 	$scaled = static function ( int $factor ) use ( $size ): array {
 		return array( max( 1, (int) round( $size[0] * $factor ) ), max( 1, (int) round( $size[1] * $factor ) ) );
 	};
 	$ratio  = $size[0] / $size[1];
 	$factor = 1;
-	while ( $factor < 99 && $longest * ( $factor + 1 ) <= 10000 ) {
+	while ( ! $authored && $factor < 99 && $longest * ( $factor + 1 ) <= 10000 ) {
 		$pair = $scaled( $factor );
 		if ( abs( $pair[0] / $pair[1] - $ratio ) <= $ratio * 0.005 ) {
 			break;

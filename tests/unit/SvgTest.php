@@ -337,6 +337,8 @@ final class SvgTest extends SaltTestCase {
 			'svg not the root'          => array( '<g><svg width="40" height="20"></svg></g>', '' ),
 			'tiny box keeps its ratio'  => array( '<svg viewBox="0 0 0.4 0.2"></svg>', '2x1' ),
 			'half box keeps its ratio'  => array( '<svg viewBox="0 0 2.5 1"></svg>', '5x2' ),
+			'authored size is rounded'  => array( '<svg width="100.5" height="33.3" viewBox="0 0 2.5 1"></svg>', '101x33' ),
+			'authored px is rounded'    => array( '<svg width="90.4px" height="40.6px"></svg>', '90x41' ),
 			'not svg'                   => array( 'nothing here', '' ),
 		);
 	}
