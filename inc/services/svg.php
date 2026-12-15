@@ -160,8 +160,9 @@ function salt_svg_upload_bits( array $upload ) {
 
 /**
  * An SVG's intrinsic size: its root width and height when both are plain
- * lengths (unitless or px), otherwise its viewBox. null when neither gives a
- * positive size (a percentage-only SVG with no viewBox).
+ * lengths (unitless or px), otherwise its viewBox, with the longer side
+ * capped at 10000 and the ratio kept. null when neither gives a positive,
+ * finite size (a percentage-only SVG with no viewBox).
  *
  * @param string $svg SVG markup.
  * @return array{width:int,height:int}|null
@@ -185,8 +186,15 @@ function salt_svg_dimensions( string $svg ): ?array {
 			: array( 0.0, 0.0 );
 	}
 
-	if ( $size[0] <= 0 || $size[1] <= 0 ) {
+	if ( ! is_finite( $size[0] ) || ! is_finite( $size[1] ) || $size[0] <= 0 || $size[1] <= 0 ) {
 		return null;
+	}
+
+	// A viewBox such as "0 0 1e30 10" is a valid number but no usable size,
+	// and casting it overflows int: scale the longer side down to 10000.
+	$longest = max( $size );
+	if ( $longest > 10000 ) {
+		$size = array( $size[0] * 10000 / $longest, $size[1] * 10000 / $longest );
 	}
 
 	return array(

@@ -316,6 +316,9 @@ final class SvgTest extends SaltTestCase {
 			'stroke-width is not width' => array( '<svg stroke-width="2" viewBox="0 0 24 24"></svg>', '24x24' ),
 			'no usable size'            => array( '<svg width="100%"></svg>', '' ),
 			'zero box'                  => array( '<svg viewBox="0 0 0 10"></svg>', '' ),
+			'absurd box is capped'      => array( '<svg viewBox="0 0 1e30 10"></svg>', '10000x1' ),
+			'absurd box keeps ratio'    => array( '<svg viewBox="0 0 40000 20000"></svg>', '10000x5000' ),
+			'infinite box'              => array( '<svg viewBox="0 0 1e999 10"></svg>', '' ),
 			'not svg'                   => array( 'nothing here', '' ),
 		);
 	}
