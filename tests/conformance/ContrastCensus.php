@@ -29,7 +29,8 @@
  * `var()` is followed through the scope's own properties, to the fallback if
  * the property is unset there, to the `--color-*` role it ends at. The ground
  * is the rule's own `background`, when it sets one that resolves to a role,
- * and the scope's otherwise. So `.salt-eyebrow`'s
+ * and the scope's otherwise; a border in the same role as that background
+ * is one shape with it, and is read on the scope's. So `.salt-eyebrow`'s
  * `var(--salt-section-ink-muted, var(--color-ink-muted))` is `ink-muted` on
  * `surface` on the page, `ink-muted` on `brand-tint` in that tone, and
  * `ink-muted-inverse` on `surface-inverse` in the inverted one. A rule that
@@ -311,8 +312,11 @@ final class ContrastCensus {
 					if ( null === $fg || ( null === $own && ! $inside && ! str_contains( $value, '--salt-section-' ) && 'the page' !== $scope['name'] ) ) {
 						continue;
 					}
+					// A border in its own fill's role (a pressed filter button) makes one
+					// shape with the fill, whose boundary is against the ground outside.
+					$under = 'border' === $kinds[0] && $fg === $own ? $ground : ( $own ?? $ground );
 					foreach ( $kinds as $kind ) {
-						$add( $kind, $fg, $own ?? $ground, "{$rule['file']} {$rule['selectors'][0]} ({$prop}) in {$scope['name']}" );
+						$add( $kind, $fg, $under, "{$rule['file']} {$rule['selectors'][0]} ({$prop}) in {$scope['name']}" );
 					}
 				}
 			}
