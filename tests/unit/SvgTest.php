@@ -135,19 +135,27 @@ final class SvgTest extends SaltTestCase {
 
 	/**
 	 * The filters reach a booted site, not only this test's direct call
-	 * (ID-4469). A fresh PHP process loads the theme the way a site does,
-	 * runs what the theme hooked on after_setup_theme for SVG (the rest of
-	 * that hook needs WordPress functions the shims lack) and drives the
-	 * filters as WordPress would: an
-	 * administrator gets the SVG type, an editor does not, and a sideloaded
-	 * SVG (wp media import declares no type) is sanitised in place. A
-	 * subprocess, because setUp() clears the hooks the bootstrap registered.
+	 * (ID-4469). A fresh PHP process loads the theme through its own
+	 * functions.php, as WordPress does, never through tests/bootstrap.php's
+	 * module list: only the WordPress shims, plus stubs of the two core
+	 * classes the theme extends, are loaded first. It runs what the theme
+	 * hooked on after_setup_theme for SVG (the rest of that hook needs
+	 * WordPress functions the shims lack) and drives the filters as
+	 * WordPress would: an administrator gets the SVG type, an editor does
+	 * not, a sideloaded SVG (wp media import declares no type) is sanitised
+	 * in place, and wp_upload_bits() refuses one. A subprocess, because the
+	 * test process has already loaded every module.
 	 */
 	public function test_booted_theme_registers_the_upload_filters(): void {
 		$tmp = (string) tempnam( sys_get_temp_dir(), 'salt-svg-' );
 		file_put_contents( $tmp, self::MALICIOUS_SVG );
 
-		$code = 'require $argv[1]; $out = array( "hooked" => false );'
+		$code = '$tests = $argv[1] . "/tests";'
+			. ' require $tests . "/shims/child-theme.php"; require $tests . "/wp-shims.php"; require $tests . "/shims/nav.php";'
+			. ' function salt_log( string $message ): void {}'
+			. ' if ( ! class_exists( "WP_HTML_Tag_Processor" ) ) { class WP_HTML_Tag_Processor { public function __construct( string $html ) {} } }'
+			. ' require $argv[1] . "/functions.php";'
+			. ' $out = array( "hooked" => false, "via_functions" => in_array( realpath( $argv[1] . "/inc/services/svg.php" ), get_included_files(), true ), "via_bootstrap" => in_array( realpath( $tests . "/bootstrap.php" ), get_included_files(), true ) );'
 			. ' foreach ( $GLOBALS["salt_test_hooks"]["after_setup_theme"] ?? array() as $batch ) {'
 			. ' foreach ( $batch as $entry ) { if ( "salt_svg_upload_filters" === $entry[0] ) { $out["hooked"] = true; $entry[0](); } } }'
 			. ' $GLOBALS["salt_test_user"]["caps"] = array( "edit_posts" );'
@@ -159,7 +167,7 @@ final class SvgTest extends SaltTestCase {
 			. ' $out["metadata"] = isset( $GLOBALS["salt_test_hooks"]["wp_generate_attachment_metadata"] );'
 			. ' echo json_encode( $out );';
 
-		$command = escapeshellarg( PHP_BINARY ) . ' -r ' . escapeshellarg( $code ) . ' ' . escapeshellarg( __DIR__ . '/../bootstrap.php' ) . ' ' . escapeshellarg( $tmp );
+		$command = escapeshellarg( PHP_BINARY ) . ' -r ' . escapeshellarg( $code ) . ' ' . escapeshellarg( dirname( __DIR__, 2 ) ) . ' ' . escapeshellarg( $tmp );
 		$out     = shell_exec( $command ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.system_calls_shell_exec -- test-only subprocess.
 		$stored  = (string) file_get_contents( $tmp );
 		unlink( $tmp );
@@ -167,9 +175,11 @@ final class SvgTest extends SaltTestCase {
 		$this->assertIsString( $out );
 		$result = json_decode( $out, true );
 		$this->assertIsArray( $result, 'The subprocess must print JSON: ' . $out );
+		$this->assertTrue( $result['via_functions'], 'functions.php must load inc/services/svg.php.' );
+		$this->assertFalse( $result['via_bootstrap'], 'The theme must boot without the test bootstrap.' );
 		$this->assertTrue( $result['hooked'], 'salt_svg_upload_filters() must be hooked on after_setup_theme when the theme loads.' );
-		$this->assertSame( array(), $result['editor'], 'A non-admin still cannot upload SVG.' );
-		$this->assertSame( array( 'svg' => 'image/svg+xml' ), $result['admin'] );
+		$this->assertArrayNotHasKey( 'svg', $result['editor'], 'A non-admin still cannot upload SVG.' );
+		$this->assertSame( 'image/svg+xml', $result['admin']['svg'] ?? null );
 		$this->assertArrayNotHasKey( 'error', $result['sideload'] );
 		$this->assertIsString( $result['bits'], 'wp_upload_bits() must refuse an SVG.' );
 		$this->assertTrue( $result['metadata'] );
