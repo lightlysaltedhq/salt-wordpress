@@ -155,12 +155,14 @@
  *   - Space rungs: design-foundations' space scale on this theme's
  *     --spacing (0.25rem).
  *   - Card rhythm, opacity and scrims: Salt's own, as Salt for Next.js
- *     emits them; this theme has no equivalent yet.
+ *     emits them; this theme has no equivalent yet. The invisible and
+ *     opaque opacity rungs are design-foundations' scale-shape.json ends,
+ *     0 and 1, which token-layer.json's platforms.wordpress owes.
  *
  * Optional tokens left out: --salt-button-radius and --salt-card-shadow
  * (dial-set; this theme has no button-style or shadows dial, and unset is
- * the contract's default), and --duration-moderate (no rung of that name
- * here; salt.css falls back to 0.2s).
+ * the contract's default), and --duration-moderate and --duration-slow (no
+ * rung of either name here; salt.css falls back to 0.2s and 0.6s).
  *
  * The scale's and the text roles' names are the contract's, in Tailwind v4's
  * `--text-<role>--<property>` shape, whose double hyphen is not kebab-case.
@@ -300,8 +302,10 @@
 	--radius-md: 0.375rem;
 	--radius-lg: 0.5rem;
 	--radius-full: calc(infinity * 1px);
+	--opacity-invisible: 0;
 	--opacity-medium: 0.5;
 	--opacity-heavy: 0.6;
+	--opacity-opaque: 1;
 	--scrim-subtle: 0.25;
 	--scrim-standard: 0.45;
 	--scrim-strong: 0.7;

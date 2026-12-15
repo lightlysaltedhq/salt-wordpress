@@ -59,7 +59,7 @@ final class TokenLayerTest extends SaltTestCase {
 	 * Optional tokens the theme sets on purpose (assets/src/css/app.css says
 	 * why each other optional one is left out).
 	 */
-	private const OPTIONAL_EMITTED = array( '--ease-in-out' );
+	private const OPTIONAL_EMITTED = array( '--ease-in-out', '--opacity-invisible', '--opacity-opaque' );
 
 	/**
 	 * The theme-sourced tokens in token-layer.json, by name, each with whether
