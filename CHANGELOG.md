@@ -24,7 +24,8 @@ markup granularity (cross-reference your site's override manifest).
   Settings. They now run on `after_setup_theme`: administrators (`manage_options`) may upload
   SVGs, everyone else still may not, and every SVG is sanitised in place before it is stored.
   That now covers sideloads too (`wp media import`, `media_sideload_image()`), and a file named
-  `.svg` whatever type the browser declares. An SVG attachment's metadata gains a width and
+  `.svg` whatever type the browser declares. `wp_upload_bits()` (XML-RPC uploads, the WordPress
+  Importer) writes its bytes without a prefilter, so it now refuses an SVG. An SVG attachment's metadata gains a width and
   height, from its `width` and `height` when both are plain lengths, otherwise its `viewBox`, so
   the logo component can size it (ID-4469). Markup is unchanged.
 

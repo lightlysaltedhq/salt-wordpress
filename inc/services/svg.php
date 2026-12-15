@@ -61,6 +61,10 @@ function salt_sanitize_svg( string $svg ): string {
  *   sanitise every uploaded SVG in place, whether it arrives through the
  *   media library or a sideload (wp media import, media_sideload_image());
  *   an unsanitisable file is rejected (error key set), never stored raw.
+ * - 'wp_upload_bits': refuses an SVG outright on the raw-bytes path
+ *   (XML-RPC metaWeblog.newMediaObject, the WordPress Importer, any plugin
+ *   calling wp_upload_bits()), which runs no prefilter and writes the bytes
+ *   it was given, not any the filter returns.
  * - 'wp_generate_attachment_metadata': gives an SVG attachment the width
  *   and height WordPress never records for one, so the logo component can
  *   size it.
@@ -73,6 +77,7 @@ function salt_svg_upload_filters(): void {
 	add_filter( 'upload_mimes', 'salt_svg_upload_mimes' );
 	add_filter( 'wp_handle_upload_prefilter', 'salt_svg_upload_prefilter' );
 	add_filter( 'wp_handle_sideload_prefilter', 'salt_svg_upload_prefilter' );
+	add_filter( 'wp_upload_bits', 'salt_svg_upload_bits' );
 	add_filter( 'wp_generate_attachment_metadata', 'salt_svg_attachment_metadata', 10, 2 );
 }
 add_action( 'after_setup_theme', 'salt_svg_upload_filters' );
@@ -129,6 +134,28 @@ function salt_svg_upload_prefilter( array $file ): array {
 	file_put_contents( $path, $clean ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Rewriting the upload temp file in place is the documented prefilter pattern.
 
 	return $file;
+}
+
+/**
+ * 'wp_upload_bits' callback: refuse an SVG written through wp_upload_bits().
+ *
+ * WordPress writes the bytes it was handed whatever this filter returns, so
+ * the file cannot be sanitised here; a string return is the only way to stop
+ * it, and WordPress reports that string as the upload error. SVGs therefore
+ * come in only through the media library or a sideload, both sanitised by
+ * salt_svg_upload_prefilter().
+ *
+ * @param array<string,mixed> $upload Upload bits (name, bits, time).
+ * @return array<string,mixed>|string The upload untouched, or the refusal.
+ */
+function salt_svg_upload_bits( array $upload ) {
+	if ( 'svg' !== strtolower( pathinfo( (string) ( $upload['name'] ?? '' ), PATHINFO_EXTENSION ) ) ) {
+		return $upload;
+	}
+
+	salt_log( sprintf( 'salt_svg_upload_bits(): refused SVG "%s" written without sanitisation (SEC04).', (string) $upload['name'] ) );
+
+	return __( 'SVG files can only be uploaded through the media library, where they are sanitised.', 'salt' );
 }
 
 /**

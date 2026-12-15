@@ -128,7 +128,7 @@ final class SvgTest extends SaltTestCase {
 	public function test_upload_filters_register_every_hook(): void {
 		salt_svg_upload_filters();
 
-		foreach ( array( 'upload_mimes', 'wp_handle_upload_prefilter', 'wp_handle_sideload_prefilter', 'wp_generate_attachment_metadata' ) as $hook ) {
+		foreach ( array( 'upload_mimes', 'wp_handle_upload_prefilter', 'wp_handle_sideload_prefilter', 'wp_upload_bits', 'wp_generate_attachment_metadata' ) as $hook ) {
 			$this->assertArrayHasKey( $hook, $GLOBALS['salt_test_hooks'], $hook );
 		}
 	}
@@ -155,6 +155,7 @@ final class SvgTest extends SaltTestCase {
 			. ' $GLOBALS["salt_test_user"]["caps"] = array( "manage_options" );'
 			. ' $out["admin"] = apply_filters( "upload_mimes", array() );'
 			. ' $out["sideload"] = apply_filters( "wp_handle_sideload_prefilter", array( "name" => "logo.svg", "tmp_name" => $argv[2] ) );'
+			. ' $out["bits"] = apply_filters( "wp_upload_bits", array( "name" => "logo.svg", "bits" => file_get_contents( $argv[2] ), "time" => null ) );'
 			. ' $out["metadata"] = isset( $GLOBALS["salt_test_hooks"]["wp_generate_attachment_metadata"] );'
 			. ' echo json_encode( $out );';
 
@@ -170,6 +171,7 @@ final class SvgTest extends SaltTestCase {
 		$this->assertSame( array(), $result['editor'], 'A non-admin still cannot upload SVG.' );
 		$this->assertSame( array( 'svg' => 'image/svg+xml' ), $result['admin'] );
 		$this->assertArrayNotHasKey( 'error', $result['sideload'] );
+		$this->assertIsString( $result['bits'], 'wp_upload_bits() must refuse an SVG.' );
 		$this->assertTrue( $result['metadata'] );
 		$this->assertStringNotContainsString( '<script', $stored );
 		$this->assertStringNotContainsString( 'onload', $stored );
@@ -239,6 +241,34 @@ final class SvgTest extends SaltTestCase {
 		$this->assertStringNotContainsString( '<script', $rewritten );
 		$this->assertStringNotContainsString( 'onload', $rewritten );
 		$this->assertStringContainsString( '<path', $rewritten );
+	}
+
+	/**
+	 * wp_upload_bits() (XML-RPC metaWeblog.newMediaObject, the WordPress
+	 * Importer) runs no prefilter and writes the bytes it was given, so a
+	 * hostile SVG would be stored raw: the filter must refuse it, whatever
+	 * the case of the extension, and leave every other file alone.
+	 */
+	public function test_upload_bits_refuses_svg_and_passes_other_files(): void {
+		foreach ( array( 'logo.svg', 'LOGO.SVG' ) as $name ) {
+			$result = salt_svg_upload_bits(
+				array(
+					'name' => $name,
+					'bits' => self::MALICIOUS_SVG,
+					'time' => null,
+				)
+			);
+			$this->assertIsString( $result, $name );
+			$this->assertNotSame( '', $result, $name );
+		}
+		$this->assertStringContainsString( 'refused SVG "logo.svg"', implode( "\n", $this->logs() ) );
+
+		$photo = array(
+			'name' => 'photo.jpg',
+			'bits' => 'jpeg bytes',
+			'time' => null,
+		);
+		$this->assertSame( $photo, salt_svg_upload_bits( $photo ) );
 	}
 
 	public function test_prefilter_rejects_unsanitisable_svg(): void {
