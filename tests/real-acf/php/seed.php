@@ -426,7 +426,93 @@ function salt_harness_seed_case_study( array $input ): int {
 	if ( isset( $doc['services'] ) ) {
 		update_field( 'services', array_map( static fn( array $item ): int => salt_harness_single_service( $item, $media ), $doc['services'] ), $work );
 	}
+	// A linked sector (case-study/sector-linked): the site has sector pages on, and the
+	// case study points at a published sector whose page is the case's sectorHref.
+	if ( isset( $doc['sector'], $doc['sectorHref'] ) ) {
+		salt_harness_sector_pages_on();
+		$sector = salt_harness_sector(
+			array(
+				'title' => (string) $doc['sector'],
+				'href'  => (string) $doc['sectorHref'],
+			),
+			$media
+		);
+		update_post_meta( $work, 'sectorRecord', (string) $sector );
+	}
 	return $work;
+}
+
+/**
+ * Switch on the sectors module and, under it, sector pages, as an editor
+ * does on Site Settings → Advanced (inc/fields/options-advanced.php).
+ *
+ * @return void
+ */
+function salt_harness_sector_pages_on(): void {
+	update_field( 'field_salt_options_modules_sector', 1, 'option' );
+	update_field( 'field_salt_options_modules_sector_pages', 1, 'option' );
+}
+
+/**
+ * A published sector (contract/collections/sectors.json with sector pages
+ * on): the title, the summary as the excerpt, the introduction as the body
+ * and the featured image, at the href's slug.
+ *
+ * @param array<string,mixed> $doc   title, href, summary?, intro?, featuredImage?.
+ * @param array<string,mixed> $media The case's media.
+ * @return int Post ID.
+ */
+function salt_harness_sector( array $doc, array $media ): int {
+	$sector = (int) wp_insert_post(
+		array(
+			'post_type'    => 'sector',
+			'post_status'  => 'publish',
+			'post_title'   => (string) $doc['title'],
+			'post_name'    => salt_harness_slug( (string) $doc['href'] ),
+			'post_excerpt' => (string) ( $doc['summary'] ?? '' ),
+			'post_content' => (string) ( $doc['intro'] ?? '' ),
+		)
+	);
+	if ( isset( $doc['featuredImage'] ) ) {
+		set_post_thumbnail( $sector, salt_harness_single_image( (string) $doc['featuredImage'], $media ) );
+	}
+	return $sector;
+}
+
+/**
+ * A sector page's case (markup/sector.json): sector pages on, the sector at
+ * the case's path, and each of its caseStudies (cards: title, href, image,
+ * meta as the client, text as the summary) a published case study whose
+ * sectorRecord is the sector, newest first in the order given.
+ *
+ * @param array<string,mixed> $input The case.
+ * @return int The sector's post ID.
+ */
+function salt_harness_seed_sector( array $input ): int {
+	$doc   = (array) $input['document'];
+	$media = (array) ( $input['media'] ?? array() );
+	salt_harness_sector_pages_on();
+	$sector = salt_harness_sector( array( 'href' => (string) ( $input['context']['path'] ?? '' ) ) + $doc, $media );
+	foreach ( array_values( (array) ( $doc['caseStudies'] ?? array() ) ) as $order => $card ) {
+		$work = (int) wp_insert_post(
+			array(
+				'post_type'    => 'work',
+				'post_status'  => 'publish',
+				'post_title'   => (string) $card['title'],
+				'post_name'    => salt_harness_slug( (string) $card['href'] ),
+				'post_excerpt' => (string) ( $card['text'] ?? '' ),
+				'post_date'    => sprintf( '2026-01-01 00:%02d:00', 59 - min( 59, $order ) ),
+			)
+		);
+		if ( isset( $card['image'] ) ) {
+			set_post_thumbnail( $work, salt_harness_single_image( (string) $card['image'], $media ) );
+		}
+		if ( isset( $card['meta'] ) ) {
+			update_field( 'client', (string) $card['meta'], $work );
+		}
+		update_post_meta( $work, 'sectorRecord', (string) $sector );
+	}
+	return $sector;
 }
 
 /**
