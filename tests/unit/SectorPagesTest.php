@@ -111,6 +111,46 @@ final class SectorPagesTest extends SaltTestCase {
 		$this->assertFalse( $client['public'], 'Clients stay name-only.' );
 	}
 
+	public function test_sector_pages_give_sectors_their_own_menu_item_below_work(): void {
+		$GLOBALS['salt_test_fields']['option']['module_work'] = true;
+
+		$this->sectors( true, false );
+		$this->assertSame(
+			array(
+				'labels'              => array(
+					'name'          => 'Sectors',
+					'singular_name' => 'Sector',
+					'add_new_item'  => 'Add new sector',
+					'edit_item'     => 'Edit sector',
+					'new_item'      => 'New sector',
+					'search_items'  => 'Search sectors',
+					'not_found'     => 'No sectors found.',
+					'menu_name'     => 'Sectors',
+				),
+				'public'              => false,
+				'show_ui'             => true,
+				'show_in_menu'        => 'edit.php?post_type=work',
+				'publicly_queryable'  => false,
+				'exclude_from_search' => true,
+				'show_in_rest'        => false,
+				'has_archive'         => false,
+				'rewrite'             => false,
+				'query_var'           => false,
+				'supports'            => array( 'title' ),
+			),
+			$this->sector_type(),
+			'Sector pages off: registered exactly as before, filed under Work.'
+		);
+
+		$this->sectors( true, true );
+		$on = $this->sector_type();
+		$this->assertTrue( $on['show_in_menu'], 'Its own top-level item, where the owner looks for it.' );
+		$this->assertSame( 23, $on['menu_position'], 'Directly below Work (22), above FAQs (24).' );
+		$this->assertSame( 'dashicons-building', $on['menu_icon'] );
+		$this->assertSame( 'All sectors', $on['labels']['all_items'] );
+		$this->assertSame( 'Sectors', $on['labels']['menu_name'] );
+	}
+
 	public function test_the_showcase_offers_and_draws_sectors_only_with_sector_pages(): void {
 		$field = array(
 			'key'     => 'field_salt_collection_showcase_source',

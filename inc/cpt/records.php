@@ -112,6 +112,9 @@ function salt_register_cpt_records(): void {
  * gives sectors no index page) and still out of search and REST, as the
  * other collections are. The summary is the excerpt, the introduction the
  * body and the picture the featured image (contract/collections/sectors.json).
+ * Pages of their own get a menu item of their own (the owner's direction of
+ * 11/12/2026: filed under Work, they could not be found): top level,
+ * directly below Work, its list named "All sectors".
  *
  * @param array<string,mixed> $args The name-only record's arguments.
  * @return array<string,mixed>
@@ -120,6 +123,7 @@ function salt_sector_page_args( array $args ): array {
 	$args['labels'] += array(
 		'view_item'  => __( 'View sector', 'salt' ),
 		'view_items' => __( 'View sectors', 'salt' ),
+		'all_items'  => __( 'All sectors', 'salt' ),
 	);
 
 	return array_merge(
@@ -127,6 +131,9 @@ function salt_sector_page_args( array $args ): array {
 		array(
 			'public'             => true,
 			'publicly_queryable' => true,
+			'show_in_menu'       => true,
+			'menu_position'      => 23, // Directly below Work (22).
+			'menu_icon'          => 'dashicons-building',
 			'query_var'          => 'sector',
 			'rewrite'            => array(
 				'slug'       => 'sectors',
