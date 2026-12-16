@@ -85,7 +85,8 @@ const state = () => page.$eval( BLOCK, ( block ) => ( {
 	replace: window.saltHistory.replace,
 	push: window.saltHistory.push,
 	entries: window.history.length,
-	animations: document.getAnimations().length,
+	// Only the showcase's own motion: a transition elsewhere on the page as it loads is not the filter's.
+	animations: document.getAnimations().filter( ( animation ) => block.contains( animation.effect?.target ?? null ) ).length,
 } ) );
 const load = async ( search = '' ) => {
 	await page.goto( `http://salt.test/work/${ search }` );
