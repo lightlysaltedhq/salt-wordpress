@@ -10,7 +10,8 @@
 //  - hover intent, mouse only: 90ms to open, 150ms to swap from a panel hover
 //    opened, 250ms to close after leaving; a panel opened by its toggle is
 //    never replaced or closed by hover; pressing the toggle of a panel hover
-//    opened keeps it open; a touch pointer and a plain item open nothing;
+//    opened keeps it open, as focus entering it does; a touch pointer and a plain item open
+//    nothing;
 //  - Escape closes the panel and returns focus to its toggle; focus leaving
 //    the item closes it; crossing the 48rem breakpoint closes it;
 //  - the cards panel's --salt-mega-inline-start, written as it opens and
@@ -145,9 +146,6 @@ result( preview?.caption === 'Hotels' && preview.src.includes( '/three-' ), 'the
 const offices = await page.locator( `${ SECTORS } .salt-nav__sublink` ).nth( 2 ).boundingBox();
 await page.mouse.move( offices.x + 5, offices.y + 5 );
 result( 'Offices' === await page.$eval( `${ SECTORS } .salt-nav__preview-caption`, ( node ) => node.textContent ), 'the preview follows the link a mouse hovers' );
-await page.focus( `${ SECTORS } .salt-nav__sublink >> nth=4` );
-result( 'Parks' === await page.$eval( `${ SECTORS } .salt-nav__preview-caption`, ( node ) => node.textContent ), 'the preview follows the link focused' );
-await page.$eval( `${ SECTORS } .salt-nav__toggle`, ( node ) => node.focus() );
 
 // 250ms to close after leaving.
 await away();
@@ -155,7 +153,14 @@ await page.clock.runFor( 249 );
 result( await isOpen( SECTORS ), 'leaving for 249ms keeps the panel hover opened' );
 await page.clock.runFor( 1 );
 result( ! await isOpen( SECTORS ), 'leaving for 250ms closes it' );
+
+// The preview follows focus too (focus in the panel makes it the keyboard's, so it is opened by its toggle here).
+await page.click( `${ SECTORS } .salt-nav__toggle` );
+await away();
 result( 1 === await page.$$eval( `${ SECTORS } .salt-nav__preview`, ( nodes ) => nodes.length ), 'opening the rows panel again adds no second preview' );
+await page.focus( `${ SECTORS } .salt-nav__sublink >> nth=4` );
+result( 'Parks' === await page.$eval( `${ SECTORS } .salt-nav__preview-caption`, ( node ) => node.textContent ), 'the preview follows the link focused' );
+await page.keyboard.press( 'Escape' );
 
 // A plain item and a touch pointer open nothing on hover.
 await hover( ABOUT );
@@ -178,6 +183,22 @@ result( await isOpen( SERVICES ) && ! await isOpen( SECTORS ), 'hover neither re
 await page.focus( `${ SERVICES } .salt-nav__sublink >> nth=1` );
 await page.keyboard.press( 'Escape' );
 result( ! await isOpen( SERVICES ) && await page.$eval( `${ SERVICES } .salt-nav__toggle`, ( node ) => node === document.activeElement ), 'Escape closes the panel and returns focus to its toggle' );
+
+// Focus entering a panel hover opened makes it the keyboard's, so leaving does not close it (WCAG 2.4.3).
+await page.focus( `${ item( 1 ) } > .salt-nav__link` );
+await hover( SERVICES );
+await page.clock.runFor( 90 );
+await page.keyboard.press( 'Tab' );
+await page.keyboard.press( 'Tab' );
+await page.keyboard.press( 'Tab' );
+const tabbed = await page.$eval( SERVICES, ( node ) => node.querySelector( '.salt-nav__sublink' ) === document.activeElement );
+await away();
+await page.clock.runFor( 1000 );
+result( tabbed && await isOpen( SERVICES ), 'a panel hover opened stays open when the pointer leaves after Tab moved focus into it' );
+// Checked as shown too: a hidden panel's link can stay activeElement until the browser's next rendering update moves focus to the body.
+result( await page.$eval( SERVICES, ( node ) => node.querySelector( '.salt-nav__sublink' ) === document.activeElement && document.activeElement.checkVisibility() ), 'and focus stays on its link, shown, never falling to the body' );
+await page.keyboard.press( 'Escape' );
+await page.focus( '#elsewhere' );
 
 // Pressing the toggle of a panel hover opened keeps it open, then as the toggle's.
 await hover( SECTORS );
