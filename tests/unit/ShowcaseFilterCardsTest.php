@@ -448,6 +448,31 @@ final class ShowcaseFilterCardsTest extends SaltTestCase {
 		$this->assertNull( $this->redirect(), 'No filter set: no redirect.' );
 	}
 
+	public function test_only_the_archive_itself_is_replaced_never_the_admin_list_or_a_search(): void {
+		$GLOBALS['salt_test_archive_links'] = array( 'work' => 'https://example.test/work/' );
+		$GLOBALS['salt_test_paths']         = array( 'work' => 'page' );
+		$this->seed( array( array( 51 ), array( 52 ), array(), array() ) );
+		$this->seed_page( array( 'filter' => 'services' ) );
+		$this->assertSame( array( 'pagename' => 'work' ), salt_case_study_index_page( array( 'post_type' => 'work' ) ), 'The archive itself is replaced.' );
+
+		$search = array(
+			'post_type' => 'work',
+			's'         => 'hotel',
+		);
+		$this->assertSame( $search, salt_case_study_index_page( $search ), 'A search scoped to case studies keeps its search.' );
+		$ordered = array(
+			'post_type' => 'work',
+			'orderby'   => 'title',
+		);
+		$this->assertSame( $ordered, salt_case_study_index_page( $ordered ), 'Any var beyond the page number leaves the request alone.' );
+
+		// wp-admin/edit.php?post_type=work runs the 'request' filter too (wp_edit_posts_query() -> wp()).
+		$GLOBALS['salt_test_is_admin'] = true;
+		$admin                         = array( 'post_type' => 'work' );
+		$this->assertSame( $admin, salt_case_study_index_page( $admin ), 'The admin\'s case-study list is never replaced by the page.' );
+		$this->assertSame( $admin + array( 'paged' => '2' ), salt_case_study_index_page( $admin + array( 'paged' => '2' ) ) );
+	}
+
 	public function test_a_page_whose_filter_is_not_drawn_leaves_the_archive_and_its_pages_alone(): void {
 		$GLOBALS['salt_test_archive_links'] = array( 'work' => 'https://example.test/work/' );
 		$GLOBALS['salt_test_paths']         = array( 'work' => 'page' );

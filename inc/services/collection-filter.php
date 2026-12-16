@@ -187,7 +187,11 @@ function salt_page_has_filtered_showcase( int $post_id = 0 ): bool {
  * @return array<string,mixed>
  */
 function salt_case_study_index_page( array $vars ): array {
-	if ( 'work' !== ( $vars['post_type'] ?? '' ) || isset( $vars['work'] ) || isset( $vars['name'] ) || isset( $vars['p'] ) || isset( $vars['feed'] ) || ! salt_module_enabled( 'work' ) ) {
+	// Only the archive itself, its page number at most: a single, a feed, a
+	// scoped search or a sort keeps its own request. Never in the admin,
+	// whose case-study list runs this filter too (wp_edit_posts_query()).
+	$extra = array_diff( array_keys( $vars ), array( 'post_type', 'paged' ) );
+	if ( is_admin() || 'work' !== ( $vars['post_type'] ?? '' ) || array() !== $extra || ! salt_module_enabled( 'work' ) ) {
 		return $vars;
 	}
 	$archive = get_post_type_archive_link( 'work' );
