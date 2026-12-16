@@ -35,16 +35,16 @@ final class SaltContractPinTest extends SaltTestCase {
 	private const PACKAGE = '@lightlysaltedhq/salt-contract';
 
 	/**
-	 * The candidate salt was last checked against: 3.2.0-rc.1, packed from
-	 * lightlysaltedhq/contracts main at 61eed5b03186c92534a14fcbb91ef47140a67de9
+	 * The candidate salt was last checked against: 3.2.0-rc.2, packed from
+	 * lightlysaltedhq/contracts main at 30804d24eff037cd7555ad89f097e387f743e46b
 	 * (salt-contract/). Once 3.2.0 is published the pin returns to a bare
 	 * registry version and a content digest, as it was for 3.1.0.
 	 */
-	private const PINNED = '3.2.0-rc.1';
+	private const PINNED = '3.2.0-rc.2';
 
-	private const TARBALL = 'vendor-contract/lightlysaltedhq-salt-contract-3.2.0-rc.1.tgz';
+	private const TARBALL = 'vendor-contract/lightlysaltedhq-salt-contract-3.2.0-rc.2.tgz';
 
-	private const TARBALL_SHA256 = '14cff2240ee419f6bfb1f825b315c59a3f488eed6602c373044fad4f98bd94e6';
+	private const TARBALL_SHA256 = 'f3560b734a0773d1eac0ba299a0e92f88d52dbf449c2f71b3b57f0342be4c182';
 
 	private const ROOT = __DIR__ . '/../..';
 
