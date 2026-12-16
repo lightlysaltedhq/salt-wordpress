@@ -122,6 +122,8 @@ final class SectorPagesTest extends SaltTestCase {
 
 		$this->sectors( true, false );
 		$this->assertSame( array( 'services' => 'Services' ), salt_showcase_source_choices( $field )['choices'] );
+		$stored = $field + array( 'value' => 'sectors' );
+		$this->assertSame( $stored, salt_showcase_source_choices( $stored ), 'A row that stores sectors keeps its choice, so the page still saves.' );
 		$this->assertFalse( salt_collection_source_installed( 'sectors' ) );
 
 		$this->sectors( true, true );

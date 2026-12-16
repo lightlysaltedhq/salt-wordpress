@@ -82,20 +82,22 @@ function salt_collection_source_installed( string $source ): bool {
 
 /**
  * Offer the showcase's sectors source only while sector pages are on
- * ('acf/load_field'). The generated select carries every choice the
- * contract gives a site with sector pages (sources.sectors.pages); a stored
- * sectors value is kept, and its section is skipped, while they are off.
+ * ('acf/prepare_field', where the row's value is known). The generated
+ * select carries every choice the contract gives a site with sector pages
+ * (sources.sectors.pages). A row that already stores sectors keeps the
+ * choice, so its value still shows and the page still saves while they
+ * are off; its section is skipped on the page.
  *
  * @param array<string,mixed>|false $field The source select.
  * @return array<string,mixed>|false
  */
 function salt_showcase_source_choices( $field ) {
-	if ( is_array( $field ) && is_array( $field['choices'] ?? null ) && ! salt_sector_pages_enabled() ) {
+	if ( is_array( $field ) && is_array( $field['choices'] ?? null ) && ! salt_sector_pages_enabled() && 'sectors' !== ( $field['value'] ?? null ) ) {
 		unset( $field['choices']['sectors'] );
 	}
 	return $field;
 }
-add_filter( 'acf/load_field/key=field_salt_collection_showcase_source', 'salt_showcase_source_choices' );
+add_filter( 'acf/prepare_field/key=field_salt_collection_showcase_source', 'salt_showcase_source_choices' );
 
 /**
  * The collection's index page (the contract's `site.collectionIndexes`), or
