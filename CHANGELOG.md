@@ -11,7 +11,51 @@ markup granularity (cross-reference your site's override manifest).
 
 ## [Unreleased]
 
+## [6.3.0] — 2026-12-16
+
+MINOR per RELEASE-POLICY: mega menus, sector pages, the case-study filter and card styles, related
+case studies and two brand text roles, each opt-in, plus the SVG upload fix. Conforms to
+`@lightlysaltedhq/salt-contract` 3.2.0 in full: every shipped section (pricing is not shipped) and
+all ten chrome, view and page files. No section or component snapshot changes, and field names are
+only added (docs/contracts/slug-registry.json).
+
+Look at a site before promoting it. The contract stylesheet changes under 3.2.0's one-time
+exception, so every site sees two corrections whatever it turns on: the current submenu link is
+painted in the brand tint, one weight bolder, with no underline, in place of an underline under its
+label; and a text arrow with no icon of its own sits a small gap after its text.
+
+### Added
+
+- **Mega menus.** A top-level item of the header menu can open a mega menu, from a checkbox on the
+  item in Appearance → Menus. Its links draw their page's featured image, label and the item's
+  Description, laid out as cards, a grid or rows by how many links it has. On a mouse it opens on
+  hover with a short delay; the toggle, keyboard and Escape work as for any submenu, and the mobile
+  drawer lists the same links (ID-4466, ID-4480).
+- **Sector pages.** Under Site Settings → Advanced, a sector pages switch, shown while sectors are
+  on and off by default, gives each sector a page at `/sectors/<slug>/` with its summary, intro,
+  featured image and the case studies in it, and an admin menu item of its own. A case study's
+  sector then links to its page. The collection showcase gains a sectors source, offered only
+  while sector pages are on (ID-4484).
+- **Case-study filter and card styles.** The collection showcase gains a filter by sector or
+  service for case studies, a card style (caption or outline), a choice of each case study card's
+  line (client, sector, services or none), a project count on sector cards, and a photo fallback
+  that lends a service or sector card its first case study's picture. A published page at `/work/`
+  holding a filtered showcase is served as the case-study index there (ID-4468).
+- **Related case studies.** A Case Studies setting, off by default, draws up to three other case
+  studies sharing a case study's sector or one of its services after it (ID-4468).
+- **Two brand text roles.** `--color-link-hover` and `--color-on-brand-tint` are set from the brand
+  colour in Site Settings in every display mode, for a caption or outline card's hover and for
+  brand text on the brand-tint band. The opacity scale's two ends are emitted too (ID-4490).
+
+### Changed
+
+- **The contract pin moves to `@lightlysaltedhq/salt-contract` 3.2.0** (from 3.1.0), an exact
+  registry version held by `SaltContractPinTest` to a content digest.
+
 ### Fixed
+
+- **A password-protected sector or service shows the password form** in place of its content, and
+  password-protected case studies are left out of related case studies.
 
 - **Collection addresses come back after a core update on sites with no collection archive.**
   The repair of the stored URL rules (6.1.0, ID-4400) looked only for each collection's archive
