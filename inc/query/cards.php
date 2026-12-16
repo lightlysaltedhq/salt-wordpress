@@ -158,6 +158,7 @@ function salt_contract_labels( string $view = '' ): array {
 			'privacyLine'   => __( 'By sending this form you agree to us handling your details to respond to your enquiry — see our {link}.', 'salt' ),
 			'unavailable'   => __( 'We are not taking enquiries through the website at the moment.', 'salt' ),
 		),
+		salt_showcase_label_defaults(),
 		'' !== $view ? salt_view_label_defaults( $view ) : array()
 	);
 	$given  = apply_filters( 'salt_contract_labels', $labels, $view );
@@ -380,10 +381,15 @@ function salt_collection_profiles( $rows, int $id ): array {
  * selection uses the user ID namespace, never post IDs.
  *
  * @param string $source Contract source id.
+ * @param bool   $all    Every item the query selects, its count not applied
+ *                       (the showcase's filter, when it is on).
  * @return WP_Post[]|WP_User[]
  */
-function salt_collection_query( string $source ): array {
+function salt_collection_query( string $source, bool $all = false ): array {
 	$controls = salt_query_controls_from_query();
+	if ( $all && 'manual' !== $controls['source'] ) {
+		$controls['count'] = -1;
+	}
 	if ( 'manual' === $controls['source'] && empty( $controls['manual'] ) ) {
 		return array();
 	}

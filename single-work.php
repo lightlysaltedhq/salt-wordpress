@@ -213,6 +213,16 @@ while ( have_posts() ) {
 	}
 	echo '</article>';
 
+	if ( $salt_layout['related'] ) {
+		salt_component(
+			'case-study-related',
+			array(
+				'work'   => $salt_work_id,
+				'labels' => $salt_labels,
+			)
+		);
+	}
+
 	// ------------------------------------------------------------------
 	// CreativeWork schema (queued into the single page @graph — SEO §15).
 	// ------------------------------------------------------------------

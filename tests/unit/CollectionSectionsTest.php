@@ -200,6 +200,14 @@ final class CollectionSectionsTest extends SaltTestCase {
 				'privacy'       => 'privacy policy',
 				'privacyLine'   => 'By sending this form you agree to us handling your details to respond to your enquiry — see our {link}.',
 				'unavailable'   => 'We are not taking enquiries through the website at the moment.',
+			) + array(
+				'filterAll'        => 'All projects',
+				'filterSectors'    => 'Filter projects by sector',
+				'filterServices'   => 'Filter projects by service',
+				'filterShowing'    => 'Showing {n} projects',
+				'filterShowingOne' => 'Showing {n} project',
+				'projectCount'     => '{n} projects',
+				'projectCountOne'  => '{n} project',
 			),
 			salt_contract_labels(),
 			'Ruled: translatable theme strings in the contract fixtures\' English.'
