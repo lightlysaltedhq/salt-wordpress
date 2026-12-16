@@ -46,6 +46,7 @@ function salt_test_reset(): void {
 	); // phpcs:ignore Universal.Arrays.MixedKeyedUnkeyedArray
 	$GLOBALS['salt_test_logs']           = array();
 	$GLOBALS['salt_test_inline_scripts'] = array();
+	$GLOBALS['salt_test_is_admin']       = false;
 	$GLOBALS['salt_test_user']           = array(
 		'logged_in' => false,
 		'caps'      => array(),
@@ -814,12 +815,13 @@ if ( ! function_exists( 'load_template' ) ) {
 
 if ( ! function_exists( 'is_admin' ) ) {
 	/**
-	 * is_admin shim — always front-end in tests.
+	 * is_admin shim — front-end unless a test sets
+	 * $GLOBALS['salt_test_is_admin'].
 	 *
 	 * @return bool
 	 */
 	function is_admin(): bool {
-		return false;
+		return (bool) ( $GLOBALS['salt_test_is_admin'] ?? false );
 	}
 }
 

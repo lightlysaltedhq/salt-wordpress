@@ -135,6 +135,7 @@ function salt_adapter_post_types(): array {
 		'posts'        => 'post',
 		'faqs'         => 'faq',
 		'locations'    => 'location',
+		'sectors'      => 'sector',
 	);
 }
 
@@ -330,6 +331,12 @@ function salt_adapter_seed_collections( array $collections, array $media ): arra
 	$types  = salt_adapter_post_types();
 	$places = salt_adapter_native_places();
 	$terms  = array();
+	$links  = array();
+
+	$sector_ids = array_flip( array_map( static fn( $item ): string => (string) ( $item['id'] ?? '' ), (array) ( $collections['sectors'] ?? array() ) ) );
+	if ( array() !== $sector_ids ) {
+		$GLOBALS['salt_test_fields']['option']['module_sector'] = 1; // The site has sectors on.
+	}
 	foreach ( $collections as $collection => $items ) {
 		$native = $places[ (string) $collection ] ?? array();
 		$parts  = salt_adapter_card_parts( (string) $collection );
@@ -367,6 +374,18 @@ function salt_adapter_seed_collections( array $collections, array $media ): arra
 			}
 			foreach ( $item as $key => $value ) {
 				if ( in_array( $key, array( 'id', 'title', 'href', 'image', 'date' ), true ) ) {
+					continue;
+				}
+				// A case study's sector (an id in collections.sectors) and
+				// services point at records seeded later in the case, so they
+				// are linked once every collection is in; protected is the
+				// post's password.
+				if ( 'case-studies' === $collection && ( 'services' === $key || ( 'sector' === $key && isset( $sector_ids[ (string) $value ] ) ) ) ) {
+					$links[ $next ][ $key ] = $value;
+					continue;
+				}
+				if ( 'case-studies' === $collection && 'protected' === $key ) {
+					$post->post_password = $value ? 'protected' : '';
 					continue;
 				}
 				// An item's topics, as the fixtures give them ({ title }), are terms in the source's taxonomy.
@@ -415,6 +434,14 @@ function salt_adapter_seed_collections( array $collections, array $media ): arra
 				$GLOBALS['salt_test_permalinks'][ $next ] = (string) $item['href'];
 			}
 			$ids[ (string) $collection ][ (string) ( $item['id'] ?? '' ) ] = $next++;
+		}
+	}
+	foreach ( $links as $post_id => $link ) {
+		if ( isset( $link['sector'] ) ) {
+			$GLOBALS['salt_test_meta'][ $post_id ]['sectorRecord'] = (int) ( $ids['sectors'][ (string) $link['sector'] ] ?? 0 );
+		}
+		if ( isset( $link['services'] ) ) {
+			$GLOBALS['salt_test_fields'][ (string) $post_id ]['services'] = array_values( array_filter( array_map( static fn( $id ): int => (int) ( $ids['services'][ (string) $id ] ?? 0 ), (array) $link['services'] ) ) );
 		}
 	}
 	return $ids;
@@ -748,6 +775,12 @@ function salt_adapter_render_section( array $input, array $ids ): string {
 		salt_adapter_stop( 3, sprintf( 'salt adapter: not shipped: Salt for WordPress has no section for %s%s.', $section, '' !== $source ? ' with source ' . $source : '' ) );
 	}
 
+	// A site offers the sectors source only with sector pages on, under the sectors switch.
+	if ( 'sectors' === $source ) {
+		$GLOBALS['salt_test_fields']['option']['module_sector']       = true;
+		$GLOBALS['salt_test_fields']['option']['module_sector_pages'] = true;
+	}
+
 	if ( 'listing' === $section ) {
 		require_once SALT_ADAPTER_THEME . '/tests/shims/listing.php';
 		$route                                    = $input['route'] ?? null;
@@ -808,18 +841,24 @@ function salt_adapter_render_section( array $input, array $ids ): string {
  * is whether its href is the case's path, as WordPress marks the current
  * page's item.
  *
- * @param array<int,array<string,mixed>> $items  The case's items ({ label, href?, children? }).
- * @param string                         $path   The case's context.path.
+ * A mega menu (ID-4466) enters as an editor leaves it: mega as the menu
+ * item's own switch (SALT_MEGA_META), description as its core
+ * Description, and a child's resolved image as the featured image of a
+ * published page the item links to, so the theme's picture rule finds it.
+ *
+ * @param array<int,array<string,mixed>> $items     The case's items ({ label, href?, mega?, children?: [{ description?, image? }] }).
+ * @param string                         $path      The case's context.path.
+ * @param array<string,int>              $media     Media id => attachment ID.
  * @param int                            $parent_id The parent item's ID (0 for the top level).
- * @param int                            $next   The next item ID, by reference.
+ * @param int                            $next      The next item ID, by reference.
  * @return array<int,object>
  */
-function salt_adapter_menu_items( array $items, string $path, int $parent_id = 0, int &$next = 1 ): array {
+function salt_adapter_menu_items( array $items, string $path, array $media = array(), int $parent_id = 0, int &$next = 1 ): array {
 	$out = array();
 	foreach ( $items as $item ) {
 		$id    = $next++;
 		$href  = isset( $item['href'] ) ? (string) $item['href'] : '';
-		$out[] = (object) array(
+		$entry = array(
 			'ID'               => $id,
 			'db_id'            => $id,
 			'menu_item_parent' => $parent_id,
@@ -827,8 +866,30 @@ function salt_adapter_menu_items( array $items, string $path, int $parent_id = 0
 			'url'              => $href,
 			'current'          => '' !== $href && $href === $path,
 			'target'           => '',
+			'description'      => (string) ( $item['description'] ?? '' ),
+			'type'             => 'custom',
+			'object_id'        => 0,
 		);
-		$out   = array_merge( $out, salt_adapter_menu_items( (array) ( $item['children'] ?? array() ), $path, $id, $next ) );
+		if ( ! empty( $item['mega'] ) ) {
+			$GLOBALS['salt_test_meta'][ $id ][ SALT_MEGA_META ] = '1';
+		}
+		if ( isset( $item['image'], $media[ (string) $item['image'] ] ) ) {
+			$page                         = 9000 + $id;
+			$GLOBALS['salt_test_posts'][] = new WP_Post(
+				array(
+					'ID'                => $page,
+					'post_type'         => 'page',
+					'post_status'       => 'publish',
+					'post_password'     => '',
+					'post_title'        => $entry['title'],
+					'salt_thumbnail_id' => $media[ (string) $item['image'] ],
+				)
+			);
+			$entry['type']                = 'post_type';
+			$entry['object_id']           = $page;
+		}
+		$out[] = (object) $entry;
+		$out   = array_merge( $out, salt_adapter_menu_items( (array) ( $item['children'] ?? array() ), $path, $media, $id, $next ) );
 	}
 	return $out;
 }
@@ -876,7 +937,7 @@ function salt_adapter_seed_chrome( array $input, array $ids ): void {
 	// Menus: the header's as given; the footer's columns as a menu the
 	// theme reads back as columns (a titled column is a parent without an
 	// address, an untitled one its links at the top level).
-	$GLOBALS['salt_test_menu_items']['primary'] = salt_adapter_menu_items( (array) ( $header['menu'] ?? array() ), $path );
+	$GLOBALS['salt_test_menu_items']['primary'] = salt_adapter_menu_items( (array) ( $header['menu'] ?? array() ), $path, $ids['media'] );
 	$footer_menu                                = array();
 	foreach ( (array) ( $footer['columns'] ?? array() ) as $column ) {
 		if ( isset( $column['title'] ) && '' !== (string) $column['title'] ) {

@@ -42,6 +42,8 @@ $salt_modules = array(
 	'/inc/sanitization.php',
 	'/inc/query/resolver.php',
 	'/inc/query/cards.php',
+	'/inc/query/case-study-terms.php',
+	'/inc/services/collection-filter.php',
 	'/inc/services/consent.php',
 	'/inc/services/location-status.php',
 	'/inc/services/maps.php',

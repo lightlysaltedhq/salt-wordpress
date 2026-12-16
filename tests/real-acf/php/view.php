@@ -28,6 +28,8 @@
  *    rest of the chrome for site/salt-harness-chrome.php (salt_view_chrome());
  *  - the page: a page with the document's title, at the case's path (the
  *    front page for /), its `document.sections` as rows of `sections`;
+ *  - sector: sector pages on, the sector at its path and its case studies
+ *    pointing at it (salt_harness_seed_sector());
  *  - post, service, case-study: the document as singles.php seeds it, at
  *    its path; a post's body as its `layout`'s first row (prose) and its
  *    `document.sections` as the rows after it,
@@ -286,6 +288,11 @@ function salt_view_rows( array $sections, string $key ): array {
  */
 function salt_view_collections( array $collections ): void {
 	$groups = array_column( array_map( static fn( array $g ): array => $g + array( 'collection' => $g['salt']['collection'] ), salt_generated_collection_groups() ), null, 'collection' );
+	$made   = array();
+	$links  = array();
+	if ( isset( $collections['sectors'] ) ) {
+		update_field( 'module_sector', 1, 'option' ); // A case naming its sectors has them on.
+	}
 	foreach ( $collections as $collection => $items ) {
 		$group  = $groups[ $collection ];
 		$native = (array) ( $group['salt']['native'] ?? array() );
@@ -315,7 +322,13 @@ function salt_view_collections( array $collections ): void {
 			);
 			$fields = array();
 			foreach ( $item as $name => $value ) {
-				$place = $native[ $name ] ?? ( 'id' === $name ? 'id' : null );
+				// A case study's sector record and services are linked once every collection is in.
+				if ( 'case-studies' === $collection && ( 'services' === $name || ( 'sector' === $name && isset( $collections['sectors'] ) ) ) ) {
+					$links[ (string) ( $item['id'] ?? '' ) ][ $name ] = $value;
+					continue;
+				}
+				// A resolved card's text is its summary, the excerpt, as the adapter seeds it.
+				$place = $native[ $name ] ?? ( 'id' === $name ? 'id' : ( 'text' === $name && 'case-studies' === $collection ? 'excerpt' : null ) );
 				if ( 'title' === $place ) {
 					$post['post_title'] = (string) $value;
 				} elseif ( 'body' === $place ) {
@@ -330,6 +343,16 @@ function salt_view_collections( array $collections ): void {
 			foreach ( $fields as $name => $value ) {
 				update_field( $name, $value, $id );
 			}
+			$made[ (string) $collection ][ (string) ( $item['id'] ?? '' ) ] = $id;
+		}
+	}
+	foreach ( $links as $work => $link ) {
+		$id = (int) ( $made['case-studies'][ $work ] ?? 0 );
+		if ( isset( $link['sector'] ) ) {
+			update_field( 'sectorRecord', (int) ( $made['sectors'][ (string) $link['sector'] ] ?? 0 ), $id );
+		}
+		if ( isset( $link['services'] ) ) {
+			update_field( 'services', array_values( array_filter( array_map( static fn( $s ): int => (int) ( $made['services'][ (string) $s ] ?? 0 ), (array) $link['services'] ) ) ), $id );
 		}
 	}
 }
@@ -522,6 +545,37 @@ function salt_view_case_study_options( array $site ): void {
 	update_field( 'field_salt_options_case_study_header', (string) ( $layout['header'] ?? 'plain' ), 'option' );
 	update_field( 'field_salt_options_case_study_header_tone', (string) ( $layout['headerTone'] ?? 'surface' ), 'option' );
 	update_field( 'field_salt_options_case_study_header_tone_dark', (string) ( $layout['headerToneDark'] ?? 'auto' ), 'option' );
+	update_field( 'field_salt_options_case_study_related', ! empty( $layout['related'] ), 'option' );
+}
+
+/**
+ * A case-study case's related list (document.related) as the other
+ * published case studies it is drawn from, newest first in the case's
+ * order: each with its client (the card's line), its sector as free text
+ * and its picture, and, where its sector differs, the case study's own
+ * services, so it is related through a service.
+ *
+ * @param array<string,mixed> $doc   The case's document.
+ * @param array<string,mixed> $media The case's media.
+ * @return void
+ */
+function salt_view_related( array $doc, array $media ): void {
+	$services = array_map( static fn( array $item ): int => salt_harness_single_service( $item, $media ), (array) ( $doc['services'] ?? array() ) );
+	foreach ( array_values( (array) ( $doc['related'] ?? array() ) ) as $index => $card ) {
+		$id = salt_view_card(
+			(array) $card,
+			$media,
+			array(
+				'post_type' => 'work',
+				'post_date' => gmdate( 'Y-m-d H:i:s', (int) strtotime( '2026-01-01 09:00:00' ) - $index * DAY_IN_SECONDS ),
+			)
+		);
+		update_field( 'client', (string) ( $card['meta'] ?? '' ), $id );
+		update_field( 'sector', (string) ( $card['sector'] ?? '' ), $id );
+		if ( ( $card['sector'] ?? null ) !== ( $doc['sector'] ?? null ) ) {
+			update_field( 'services', $services, $id );
+		}
+	}
 }
 
 ob_start();
@@ -548,6 +602,7 @@ switch ( $salt_view_kind ) {
 			)
 		);
 		update_field( 'sections', salt_view_rows( (array) ( $salt_view_doc['sections'] ?? array() ), 'field_salt_sections_container' ), $salt_view_id );
+		salt_view_collections( (array) ( $salt_view_input['collections'] ?? array() ) );
 		if ( '/' === $salt_view_path ) {
 			update_option( 'show_on_front', 'page' );
 			update_option( 'page_on_front', $salt_view_id );
@@ -579,6 +634,10 @@ switch ( $salt_view_kind ) {
 	case 'case-study':
 		salt_harness_seed_case_study( $salt_view_input );
 		salt_view_case_study_options( (array) ( $salt_view_input['site'] ?? array() ) );
+		salt_view_related( $salt_view_doc, $salt_view_media );
+		break;
+	case 'sector':
+		salt_harness_seed_sector( $salt_view_input );
 		break;
 	case 'archive':
 		$salt_view_slug = salt_harness_slug( (string) ( $salt_view_doc['href'] ?? $salt_view_path ) );

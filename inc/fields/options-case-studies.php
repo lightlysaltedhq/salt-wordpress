@@ -9,7 +9,9 @@
  *    band across the page;
  *  - case_study_header_tone and case_study_header_tone_dark: the band's
  *    tone and its dark-mode tone (the section tones; automatic is the tone
- *    itself), shown only for the band.
+ *    itself), shown only for the band;
+ *  - case_study_related: the related list after the article (3.2.0
+ *    `site.caseStudy.related`), off by default.
  *
  * The featured image is always the header's (SC-034): the image aside and
  * its setting are gone. A site that stored case_study_media keeps the row,
@@ -89,6 +91,15 @@ function salt_register_case_studies_options(): void {
 					'choices'           => array( 'auto' => __( 'Automatic (the tone above, in its dark form)', 'salt' ) ) + $tones,
 					'default_value'     => 'auto',
 					'conditional_logic' => $band,
+				),
+				array(
+					'key'           => 'field_salt_options_case_study_related',
+					'name'          => 'case_study_related',
+					'label'         => __( 'Related case studies', 'salt' ),
+					'instructions'  => __( 'After each case study, up to three others that share its sector or one of its services.', 'salt' ),
+					'type'          => 'true_false',
+					'ui'            => 1,
+					'default_value' => 0,
 				),
 			),
 			'location'   => salt_options_location( 'salt-settings-case-studies' ),

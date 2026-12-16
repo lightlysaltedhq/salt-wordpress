@@ -69,6 +69,28 @@ function salt_register_modules_options(): void {
 		} else {
 			$content_fields[] = $field;
 		}
+
+		// Sector pages sit under the sectors switch (salt_sector_pages_enabled()).
+		if ( 'sector' === $slug ) {
+			$content_fields[] = array(
+				'key'               => 'field_salt_options_modules_sector_pages',
+				'name'              => 'module_sector_pages',
+				'label'             => __( 'Sector pages', 'salt' ),
+				'type'              => 'true_false',
+				'ui'                => 1,
+				'default_value'     => 0,
+				'instructions'      => __( 'Off by default. On: each sector has its own page with a summary, introduction and picture, sections can list sectors, and a case study\'s sector links to its page. Off: a sector is a name only. Switching never changes a stored sector.', 'salt' ),
+				'conditional_logic' => array(
+					array(
+						array(
+							'field'    => 'field_salt_options_modules_sector',
+							'operator' => '==',
+							'value'    => '1',
+						),
+					),
+				),
+			);
+		}
 	}
 
 	salt_register_field_group(

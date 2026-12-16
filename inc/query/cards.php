@@ -54,19 +54,50 @@ function salt_collection_sources(): array {
 			'module'    => 'team_member',
 			'linked'    => true,
 		),
+		// Installed only with sector pages on, too (salt_collection_source_installed()).
+		'sectors'      => array(
+			'post_type' => 'sector',
+			'taxonomy'  => null,
+			'module'    => 'sector',
+			'linked'    => true,
+		),
 	);
 }
 
 /**
- * Whether a source is installed: a known source whose module is on.
+ * Whether a source is installed: a known source whose module is on, and
+ * for sectors, with sector pages on (the owner's ruling of 15/12/2026 on
+ * sectors: with them off a sector is listed nowhere).
  *
  * @param string $source Contract source id.
  * @return bool
  */
 function salt_collection_source_installed( string $source ): bool {
 	$known = salt_collection_sources()[ $source ] ?? null;
+	if ( 'sectors' === $source && ! salt_sector_pages_enabled() ) {
+		return false;
+	}
 	return null !== $known && ( null === $known['module'] || salt_module_enabled( $known['module'] ) );
 }
+
+/**
+ * Offer the showcase's sectors source only while sector pages are on
+ * ('acf/prepare_field', where the row's value is known). The generated
+ * select carries every choice the contract gives a site with sector pages
+ * (sources.sectors.pages). A row that already stores sectors keeps the
+ * choice, so its value still shows and the page still saves while they
+ * are off; its section is skipped on the page.
+ *
+ * @param array<string,mixed>|false $field The source select.
+ * @return array<string,mixed>|false
+ */
+function salt_showcase_source_choices( $field ) {
+	if ( is_array( $field ) && is_array( $field['choices'] ?? null ) && ! salt_sector_pages_enabled() && 'sectors' !== ( $field['value'] ?? null ) ) {
+		unset( $field['choices']['sectors'] );
+	}
+	return $field;
+}
+add_filter( 'acf/prepare_field/key=field_salt_collection_showcase_source', 'salt_showcase_source_choices' );
 
 /**
  * The collection's index page (the contract's `site.collectionIndexes`), or
@@ -158,6 +189,7 @@ function salt_contract_labels( string $view = '' ): array {
 			'privacyLine'   => __( 'By sending this form you agree to us handling your details to respond to your enquiry — see our {link}.', 'salt' ),
 			'unavailable'   => __( 'We are not taking enquiries through the website at the moment.', 'salt' ),
 		),
+		salt_showcase_label_defaults(),
 		'' !== $view ? salt_view_label_defaults( $view ) : array()
 	);
 	$given  = apply_filters( 'salt_contract_labels', $labels, $view );
@@ -380,10 +412,15 @@ function salt_collection_profiles( $rows, int $id ): array {
  * selection uses the user ID namespace, never post IDs.
  *
  * @param string $source Contract source id.
+ * @param bool   $all    Every item the query selects, its count not applied
+ *                       (the showcase's filter, when it is on).
  * @return WP_Post[]|WP_User[]
  */
-function salt_collection_query( string $source ): array {
+function salt_collection_query( string $source, bool $all = false ): array {
 	$controls = salt_query_controls_from_query();
+	if ( $all && 'manual' !== $controls['source'] ) {
+		$controls['count'] = -1;
+	}
 	if ( 'manual' === $controls['source'] && empty( $controls['manual'] ) ) {
 		return array();
 	}

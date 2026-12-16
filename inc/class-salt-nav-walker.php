@@ -33,7 +33,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * The tree is one submenu level deep (§12a): items nested deeper are dropped
  * and logged once. Each node is { label (text), label_html, href (null
- * without a usable URL), current, atts (more <a> attributes), children }.
+ * without a usable URL), current, atts (more <a> attributes), children };
+ * a top-level node also carries mega (the header's items only,
+ * salt_mega_item()), and a mega item's children their description and
+ * image (the picture rule's attachment ID, 0 for none; inc/services/mega-menu.php).
  */
 class Salt_Nav_Walker extends Walker_Nav_Menu {
 
@@ -56,15 +59,28 @@ class Salt_Nav_Walker extends Walker_Nav_Menu {
 		unset( $max_depth );
 		$menu_args       = isset( $args[0] ) && is_object( $args[0] ) ? $args[0] : new stdClass();
 		$this->salt_tree = array();
+		// Mega menus are the header's alone (site.header.menu[].mega).
+		$mega = 'primary' === (string) ( $menu_args->theme_location ?? '' );
 
 		$top = array();
 		foreach ( (array) $elements as $item ) {
 			$id     = (int) ( $item->db_id ?? $item->ID ?? 0 );
 			$parent = (int) ( $item->menu_item_parent ?? 0 );
 			if ( 0 === $parent ) {
-				$top[ $id ] = array_merge( self::salt_node( $item, $menu_args, 0 ), array( 'children' => array() ) );
+				$top[ $id ] = array_merge(
+					self::salt_node( $item, $menu_args, 0 ),
+					array(
+						'mega'     => $mega && salt_mega_item( $id ),
+						'children' => array(),
+					)
+				);
 			} elseif ( isset( $top[ $parent ] ) ) {
-				$top[ $parent ]['children'][] = self::salt_node( $item, $menu_args, 1 );
+				$child = self::salt_node( $item, $menu_args, 1 );
+				if ( $top[ $parent ]['mega'] ) {
+					$child['description'] = salt_mega_description( $item );
+					$child['image']       = salt_mega_picture_id( $item );
+				}
+				$top[ $parent ]['children'][] = $child;
 			} else {
 				salt_log( 'Salt_Nav_Walker: menu nests deeper than one submenu level — deeper levels are not rendered (§12a).' );
 			}

@@ -19,6 +19,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// The header's mega menus (salt_header_nav_items_html(), Salt_Nav_Walker).
+require_once __DIR__ . '/mega-menu.php';
+
 // ---------------------------------------------------------------------------
 // Logo height + the header runtime CSS seam.
 // ---------------------------------------------------------------------------
@@ -567,15 +570,22 @@ function salt_header_nav_items_html( array $menu, array $labels, string $prefix 
 		$section  = array() !== array_filter( $children, static fn( $child ) => ! empty( $child['current'] ) );
 		$id       = $prefix . ( $i + 1 );
 
-		$html .= '<li class="salt-nav__item"' . ( $section ? ' data-current-section' : '' ) . '>';
+		// A mega menu's layout by its number of links (site-header.json, ID-4466).
+		$mega = ! empty( $item['mega'] ) && array() !== $children ? salt_mega_layout( count( $children ) ) : null;
+		// The drawer draws every mega menu as rows, so its pictures take that slot.
+		$slot = 'site-header__drawer-submenu-' === $prefix ? 'menu-rows' : 'menu-' . $mega;
+
+		$html .= '<li class="salt-nav__item"' . ( null !== $mega ? ' data-mega="' . $mega . '"' : '' ) . ( $section ? ' data-current-section' : '' ) . '>';
 		$html .= salt_nav_link_html( $item, 'salt-nav__link', array() !== $children );
 		if ( array() !== $children ) {
 			$name  = str_replace( '%s', (string) $item['label'], (string) $labels['submenu'] );
 			$html .= '<span class="salt-nav__toggle" aria-expanded="false" aria-controls="' . esc_attr( $id ) . '" aria-label="' . esc_attr( $name ) . '" aria-hidden="true">'
 				. salt_contract_icon( 'chevron-down', 'sm' ) . '</span>';
 			$html .= '<ul class="salt-nav__submenu" id="' . esc_attr( $id ) . '" role="list">';
-			foreach ( $children as $child ) {
-				$html .= '<li class="salt-nav__subitem">' . salt_nav_link_html( $child, 'salt-nav__sublink', false ) . '</li>';
+			foreach ( array_values( $children ) as $m => $child ) {
+				$html .= '<li class="salt-nav__subitem">'
+					. ( null !== $mega ? salt_mega_link_html( $child, $id, $m + 1, $slot ) : salt_nav_link_html( $child, 'salt-nav__sublink', false ) )
+					. '</li>';
 			}
 			$html .= '</ul>';
 		}
@@ -593,10 +603,12 @@ function salt_header_nav_items_html( array $menu, array $labels, string $prefix 
  * @param array<string,mixed> $item       Tree node.
  * @param string              $class_name The link's class.
  * @param bool                $opens_sub  Whether it opens a submenu.
+ * @param string|null         $inner      Escaped content in place of the label (a mega link's parts).
+ * @param string              $named      Escaped attributes after the item's own (a mega link's aria-labelledby and aria-describedby).
  * @return string
  */
-function salt_nav_link_html( array $item, string $class_name, bool $opens_sub ): string {
-	$label = (string) ( $item['label_html'] ?? esc_html( (string) $item['label'] ) );
+function salt_nav_link_html( array $item, string $class_name, bool $opens_sub, ?string $inner = null, string $named = '' ): string {
+	$label = $inner ?? (string) ( $item['label_html'] ?? esc_html( (string) $item['label'] ) );
 	if ( null === $item['href'] ) {
 		return '<span class="' . $class_name . '"' . ( $opens_sub ? ' tabindex="0"' : '' ) . '>' . $label . '</span>';
 	}
@@ -605,7 +617,7 @@ function salt_nav_link_html( array $item, string $class_name, bool $opens_sub ):
 	foreach ( (array) ( $item['atts'] ?? array() ) as $name => $value ) {
 		$atts .= ' ' . esc_attr( (string) $name ) . '="' . esc_attr( (string) $value ) . '"';
 	}
-	return '<a class="' . $class_name . '"' . $atts . '>' . $label . '</a>';
+	return '<a class="' . $class_name . '"' . $atts . $named . '>' . $label . '</a>';
 }
 
 /**
