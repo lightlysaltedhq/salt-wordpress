@@ -6,7 +6,9 @@
  * service__benefits-heading, the price after its label, the call to action
  * as a primary button without the arrow, and the related services as cards
  * named by service__related-heading; then the Service schema. The page
- * draws no icon and no image: the title names the service.
+ * draws no icon and no image: the title names the service. A
+ * password-protected service, until the visitor has given its password,
+ * draws its title and WordPress's password form in place of the rest.
  *
  * Reads salt-contract's service (collections/services.json): the title,
  * summary (the excerpt) and intro (the body, drawn by
@@ -29,6 +31,17 @@ while ( have_posts() ) {
 	the_post();
 
 	$salt_service_id = (int) get_the_ID();
+
+	// A protected service draws its title and WordPress's password form, and
+	// nothing else of it (its schema included), until the visitor has given
+	// the password.
+	if ( post_password_required( $salt_service_id ) ) {
+		echo '<article class="salt-service"><header class="salt-service__header">';
+		salt_the_document_h1( salt_view_title( $salt_service_id ) );
+		echo '</header>' . get_the_password_form( $salt_service_id ) . '</article>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Core's form, escaped by core.
+		continue;
+	}
+
 	$salt_permalink  = (string) get_permalink();
 	$salt_summary    = salt_post_summary( $salt_service_id );
 	$salt_price_from = trim( (string) get_field( 'priceFrom', $salt_service_id ) );

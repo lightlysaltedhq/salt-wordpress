@@ -356,4 +356,84 @@ wp_delete_post( $owner, true );
 update_option( 'permalink_structure', '' );
 delete_option( 'rewrite_rules' );
 
+// ── Password-protected sector and service: the title and core's form, nothing else ─────────
+// With sector pages on for this block alone, and everything it seeds taken away after it.
+$modules = array(
+	'field_salt_options_modules_sector'       => get_field( 'field_salt_options_modules_sector', 'option', false ),
+	'field_salt_options_modules_sector_pages' => get_field( 'field_salt_options_modules_sector_pages', 'option', false ),
+);
+$case    = salt_harness_fixture( 'sector/full' );
+$doc     = $case['document'];
+$media   = (array) ( $case['media'] ?? array() );
+$sector  = salt_harness_seed_sector( $case );
+$hidden  = array(
+	'summary'                => esc_html( $doc['summary'] ),
+	'intro'                  => 'We plan the heavy work for the holidays',
+	'featured image'         => 'alt="' . esc_attr( $media[ $doc['featuredImage'] ]['alt'] ) . '"',
+	'case-study card'        => esc_html( $doc['caseStudies'][0]['title'] ),
+	'case studies\' heading' => 'id="sector__case-studies-heading"',
+);
+salt_harness_single_check( 'single-sector.php draws the sector with no password set', $sector, array( 'title' => '>' . esc_html( $doc['title'] ) . '</h1>' ) + $hidden );
+wp_update_post(
+	array(
+		'ID'            => $sector,
+		'post_password' => 'harness-secret',
+	)
+);
+salt_harness_single_check(
+	'a password-protected sector draws its title and the password form, and nothing of its body, summary, image or case studies',
+	$sector,
+	array(
+		'title'         => esc_html( $doc['title'] ) . '</h1>',
+		'password form' => 'name="post_password"',
+	),
+	$hidden
+);
+foreach ( get_posts(
+	array(
+		'post_type'   => 'work',
+		'numberposts' => -1,
+		'meta_key'    => 'sectorRecord', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- The harness's own few posts.
+		'meta_value'  => (string) $sector, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- The harness's own few posts.
+		'fields'      => 'ids',
+	)
+) as $seeded_work ) {
+	wp_delete_post( (int) $seeded_work, true );
+}
+wp_delete_post( $sector, true );
+foreach ( $modules as $key => $value ) {
+	update_field( $key, $value, 'option' );
+}
+
+$case = salt_harness_fixture( 'service/full' );
+$doc  = $case['document'];
+wp_update_post(
+	array(
+		'ID'            => $service,
+		'post_password' => 'harness-secret',
+	)
+);
+salt_harness_single_check(
+	'a password-protected service draws its title and the password form, and nothing of its body, summary, benefits, price, related services or schema',
+	$service,
+	array(
+		'title'         => esc_html( $doc['title'] ) . '</h1>',
+		'password form' => 'name="post_password"',
+	),
+	array(
+		'summary'          => esc_html( $doc['summary'] ),
+		'intro'            => 'Every plan starts with a visit',
+		'benefit'          => esc_html( $doc['benefits'][0] ),
+		'price'            => esc_html( $doc['priceFrom'] ),
+		'related services' => esc_html( $doc['related'][0]['title'] ),
+		'Service schema'   => '#service"',
+	)
+);
+wp_update_post(
+	array(
+		'ID'            => $service,
+		'post_password' => '',
+	)
+);
+
 salt_harness_exit();
