@@ -14,7 +14,7 @@
 
 declare(strict_types=1);
 
-foreach ( array( 'acf', 'media', 'blog', 'gallery', 'work', 'service', 'terms' ) as $salt_shim ) {
+foreach ( array( 'acf', 'media', 'blog', 'gallery', 'work', 'service', 'terms', 'views' ) as $salt_shim ) {
 	require_once __DIR__ . '/../shims/' . $salt_shim . '.php';
 }
 unset( $salt_shim );
@@ -350,5 +350,46 @@ final class ShowcaseFilterCardsTest extends SaltTestCase {
 		);
 		$this->assertSame( $single, salt_case_study_index_page( $single ) );
 		$this->assertSame( $archive + array( 'feed' => 'feed' ), salt_case_study_index_page( $archive + array( 'feed' => 'feed' ) ) );
+	}
+
+	// -----------------------------------------------------------------
+	// Related case studies.
+	// -----------------------------------------------------------------
+
+	public function test_related_case_studies_share_a_sector_or_a_service_in_stored_order(): void {
+		$this->seed(
+			array(
+				0 => array( 52 ),
+				2 => array( 51, 52 ),
+				3 => array( 51 ),
+			)
+		);
+		$GLOBALS['salt_test_fields']['61']['sector'] = 'Education';
+		$GLOBALS['salt_test_fields']['62']['sector'] = 'Education';
+		$GLOBALS['salt_test_fields']['63']['sector'] = 'Community';
+		$GLOBALS['salt_test_fields']['64']['sector'] = 'Community';
+
+		$related = salt_case_study_related( 61 );
+		$this->assertSame( array( 62, 63 ), array_map( static fn( WP_Post $p ): int => (int) $p->ID, $related['posts'] ), 'Project 62 shares the sector, 63 a service; 64 shares neither.' );
+		$this->assertNull( $related['sector'], 'A related project in another sector gives the general heading.' );
+
+		$GLOBALS['salt_test_fields']['63']['sector'] = 'Education';
+		$this->assertSame( 'Education', salt_case_study_related( 61 )['sector'], 'Every related project in its sector names the sector once.' );
+
+		$GLOBALS['salt_test_fields']['64'] = array( 'client' => 'Private client' );
+		$this->assertSame(
+			array(
+				'posts'  => array(),
+				'sector' => null,
+			),
+			salt_case_study_related( 64 ),
+			'No sector and no shared service: nothing related.'
+		);
+	}
+
+	public function test_related_case_studies_are_off_until_the_site_turns_them_on(): void {
+		$this->assertFalse( salt_case_study_settings()['related'] );
+		$GLOBALS['salt_test_fields']['option']['case_study_related'] = 1;
+		$this->assertTrue( salt_case_study_settings()['related'] );
 	}
 }

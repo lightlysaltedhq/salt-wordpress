@@ -543,6 +543,37 @@ function salt_view_case_study_options( array $site ): void {
 	update_field( 'field_salt_options_case_study_header', (string) ( $layout['header'] ?? 'plain' ), 'option' );
 	update_field( 'field_salt_options_case_study_header_tone', (string) ( $layout['headerTone'] ?? 'surface' ), 'option' );
 	update_field( 'field_salt_options_case_study_header_tone_dark', (string) ( $layout['headerToneDark'] ?? 'auto' ), 'option' );
+	update_field( 'field_salt_options_case_study_related', ! empty( $layout['related'] ), 'option' );
+}
+
+/**
+ * A case-study case's related list (document.related) as the other
+ * published case studies it is drawn from, newest first in the case's
+ * order: each with its client (the card's line), its sector as free text
+ * and its picture, and, where its sector differs, the case study's own
+ * services, so it is related through a service.
+ *
+ * @param array<string,mixed> $doc   The case's document.
+ * @param array<string,mixed> $media The case's media.
+ * @return void
+ */
+function salt_view_related( array $doc, array $media ): void {
+	$services = array_map( static fn( array $item ): int => salt_harness_single_service( $item, $media ), (array) ( $doc['services'] ?? array() ) );
+	foreach ( array_values( (array) ( $doc['related'] ?? array() ) ) as $index => $card ) {
+		$id = salt_view_card(
+			(array) $card,
+			$media,
+			array(
+				'post_type' => 'work',
+				'post_date' => gmdate( 'Y-m-d H:i:s', (int) strtotime( '2026-01-01 09:00:00' ) - $index * DAY_IN_SECONDS ),
+			)
+		);
+		update_field( 'client', (string) ( $card['meta'] ?? '' ), $id );
+		update_field( 'sector', (string) ( $card['sector'] ?? '' ), $id );
+		if ( ( $card['sector'] ?? null ) !== ( $doc['sector'] ?? null ) ) {
+			update_field( 'services', $services, $id );
+		}
+	}
 }
 
 ob_start();
@@ -601,6 +632,7 @@ switch ( $salt_view_kind ) {
 	case 'case-study':
 		salt_harness_seed_case_study( $salt_view_input );
 		salt_view_case_study_options( (array) ( $salt_view_input['site'] ?? array() ) );
+		salt_view_related( $salt_view_doc, $salt_view_media );
 		break;
 	case 'archive':
 		$salt_view_slug = salt_harness_slug( (string) ( $salt_view_doc['href'] ?? $salt_view_path ) );

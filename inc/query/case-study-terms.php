@@ -143,6 +143,48 @@ function salt_sector_project_count( WP_Post $sector, array $case_studies ): int 
 }
 
 /**
+ * The case-study view's related list (site.caseStudy.related): up to three
+ * other published case studies that share this one's sector or one of its
+ * services, in the case studies' stored order, and the sector they all
+ * share with it, when they do.
+ *
+ * The sector is compared by the name the view draws (the record's, or the
+ * free text: salt_case_study_name()), so it holds with the sector module
+ * on or off.
+ *
+ * @param int $work_id The case study.
+ * @return array{posts: WP_Post[], sector: string|null}
+ */
+function salt_case_study_related( int $work_id ): array {
+	$sector   = salt_case_study_name( $work_id, 'sector' );
+	$work     = get_post( $work_id );
+	$services = $work instanceof WP_Post ? array_column( salt_case_study_terms( $work, 'services' ), 'id' ) : array();
+
+	$related = array();
+	$shared  = '' !== $sector;
+	foreach ( salt_case_studies_in_order( true ) as $other ) {
+		if ( (int) $other->ID === $work_id ) {
+			continue;
+		}
+		$same_sector = '' !== $sector && salt_case_study_name( (int) $other->ID, 'sector' ) === $sector;
+		$same_work   = array() !== array_intersect( $services, array_column( salt_case_study_terms( $other, 'services' ), 'id' ) );
+		if ( ! $same_sector && ! $same_work ) {
+			continue;
+		}
+		$shared    = $shared && $same_sector;
+		$related[] = $other;
+		if ( 3 === count( $related ) ) {
+			break;
+		}
+	}
+
+	return array(
+		'posts'  => $related,
+		'sector' => array() !== $related && $shared ? $sector : null,
+	);
+}
+
+/**
  * The labels the showcase's filter and a sector card's count name
  * (markup/collection-showcase.json), merged into salt_contract_labels().
  *

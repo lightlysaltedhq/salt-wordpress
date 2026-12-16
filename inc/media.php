@@ -85,6 +85,9 @@ function salt_image_slots(): array {
 		// The case study's story column, with or without the aside (SC-036).
 		'story'         => array( 'sizes' => '(min-width: 44rem) 42rem, calc(100vw - 2rem)' ),
 		'story-gallery' => array( 'sizes' => '(min-width: 48.01rem) 13rem, (min-width: 44rem) 20.25rem, (min-width: 40.01rem) calc((100vw - 3.5rem) / 2), calc(100vw - 2rem)' ),
+	) + array(
+		// A case study's related list and a sector page's case studies, capped at 64rem.
+		'related-card' => array( 'sizes' => '(min-width: 66rem) 20.3333rem, (min-width: 48.01rem) calc((100vw - 5rem) / 3), (min-width: 40.01rem) calc((100vw - 3.5rem) / 2), calc(100vw - 2rem)' ),
 	);
 }
 
