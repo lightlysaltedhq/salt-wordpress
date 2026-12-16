@@ -938,7 +938,7 @@ try {
 		const mediaControl = await page.locator( field( 'case_study_media' ) ).count();
 		await Promise.all( [ page.waitForURL( /[?&]message=1/, { timeout: 60000 } ), page.click( '#publish' ) ] );
 		const saved = caseStudy();
-		const want = { header: 'band', headerTone: 'brand-tint', headerToneDark: 'surface-inverse' };
+		const want = { header: 'band', headerTone: 'brand-tint', headerToneDark: 'surface-inverse', related: false };
 		result(
 			on.work && on.group && offered === 1 && mediaControl === 0 && JSON.stringify( saved.settings ) === JSON.stringify( want ),
 			'Site Settings → Case Studies saves the header layout, with no image aside control (work on)',
