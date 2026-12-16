@@ -200,6 +200,19 @@ result( await page.$eval( SERVICES, ( node ) => node.querySelector( '.salt-nav__
 await page.keyboard.press( 'Escape' );
 await page.focus( '#elsewhere' );
 
+// A mouse click in a panel hover opened focuses its link but is not the keyboard's: leaving still closes it.
+await page.focus( '#elsewhere' );
+await hover( SERVICES );
+await page.clock.runFor( 90 );
+await page.click( `${ SERVICES } .salt-nav__sublink >> nth=1`, { modifiers: [ 'ControlOrMeta' ] } );
+const clicked = await page.$eval( SERVICES, ( node ) => node.querySelectorAll( '.salt-nav__sublink' )[ 1 ] === document.activeElement );
+await away();
+await page.clock.runFor( 249 );
+const held = await isOpen( SERVICES );
+await page.clock.runFor( 1 );
+result( clicked && held && ! await isOpen( SERVICES ), 'a modifier-click on a link in a panel hover opened leaves it hover opened: leaving for 250ms closes it', JSON.stringify( { clicked, held } ) );
+await page.focus( '#elsewhere' );
+
 // Pressing the toggle of a panel hover opened keeps it open, then as the toggle's.
 await hover( SECTORS );
 await page.clock.runFor( 90 );

@@ -8,8 +8,8 @@
  *   with a fine pointer that hovers: 90ms to open, 150ms to swap from a
  *   panel hover opened, 250ms to close one after the pointer leaves. A
  *   panel opened by its toggle is never replaced or closed by hover, and
- *   pressing the toggle of a panel hover opened, or focus entering the
- *   panel, keeps it open;
+ *   pressing the toggle of a panel hover opened, or keyboard focus
+ *   entering the panel, keeps it open;
  * - focus leaving the item, or Escape, closes its panel;
  * - as a cards panel opens, its item's inline offset from the header's
  *   inline start, written as --salt-mega-inline-start (chrome.css clamps it);
@@ -209,11 +209,13 @@ export const mountMega = (nav) => {
 				clearTimeout(timer);
 			}
 		});
-		// Focus entering a panel hover opened makes it the keyboard's, as pressing its toggle does,
-		// so the pointer leaving never closes it under focus (WCAG 2.4.3). The toggle is not the
-		// panel: a mouse press focuses it before its click, which must still find the hover's state.
+		// Keyboard focus entering a panel hover opened makes it the keyboard's, as pressing its
+		// toggle does, so the pointer leaving never closes it under focus (WCAG 2.4.3). A mouse
+		// press also focuses what it lands on (a link clicked to open in a new tab, the toggle
+		// before its click), and leaves the panel the hover's: only :focus-visible counts.
 		item.addEventListener('focusin', (event) => {
-			if (hoverOpened.has(item) && event.target instanceof Element && event.target.closest('.salt-nav__submenu')) {
+			const target = event.target instanceof Element ? event.target : null;
+			if (hoverOpened.has(item) && target && target.closest('.salt-nav__submenu') && target.matches(':focus-visible')) {
 				hoverOpened.delete(item);
 				clearTimeout(timer);
 			}
