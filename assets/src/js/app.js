@@ -9,6 +9,7 @@
  *
  * - submenu disclosure: each span toggle becomes a button that opens its
  *   submenu (aria-expanded, data-open; Escape and a click outside close it);
+ * - a mega menu's hover intent, offset and preview (lib/mega-menu.js);
  * - the burger opens a modal drawer dialog holding a copy of the nav (ids
  *   site-header__drawer-*), the phone link and the call to action;
  * - the theme toggle becomes its button form with the scheme's glyph and
@@ -25,6 +26,8 @@
  * The words and glyphs come from the inert JSON in #salt-chrome-data
  * (salt_chrome_script_data()).
  */
+
+import { forDrawer, hoverOpened, mountMega, onToggle, openOnly, setters } from './lib/mega-menu.js';
 
 const data = (() => {
 	try {
@@ -77,16 +80,20 @@ const mountNav = (nav) => {
 		const setOpen = (open) => {
 			button.setAttribute('aria-expanded', String(open));
 			item.toggleAttribute('data-open', open);
+			onToggle(item, open);
 		};
+		setters.set(item, setOpen);
 		button.addEventListener('click', () => {
-			const open = button.getAttribute('aria-expanded') !== 'true';
-			nav.querySelectorAll('.salt-nav__item[data-open]').forEach((other) => {
-				if (other !== item) {
-					other.removeAttribute('data-open');
-					other.querySelector(':scope > .salt-nav__toggle')?.setAttribute('aria-expanded', 'false');
-				}
-			});
-			setOpen(open);
+			// Pressing the toggle of a panel hover opened keeps it open, now as the toggle's.
+			if (hoverOpened.has(item)) {
+				hoverOpened.delete(item);
+				return;
+			}
+			if (button.getAttribute('aria-expanded') === 'true') {
+				setOpen(false);
+			} else {
+				openOnly(nav, item);
+			}
 		});
 		// A label with no address opens its submenu too.
 		const label = item.querySelector(':scope > span.salt-nav__link');
@@ -241,6 +248,7 @@ const mountDrawer = (header) => {
 				span.append(...toggle.childNodes);
 				toggle.replaceWith(span);
 			});
+			forDrawer(copy);
 			panel.append(copy);
 			mountNav(copy);
 		}
@@ -442,6 +450,7 @@ const init = () => {
 		const nav = header.querySelector('#site-navigation');
 		if (nav) {
 			mountNav(nav);
+			mountMega(nav);
 		}
 		mountDrawer(header);
 		mountMeasure(header);

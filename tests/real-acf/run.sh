@@ -333,6 +333,7 @@ if [ "$BROWSER" = 1 ]; then
 	phase "the page inset on the not-found, search and archive views (Chromium)" node "$HERE/page-inset.mjs"
 	phase "link underlines on the post, search, not-found and offices views (Chromium)" node "$HERE/link-underlines.mjs"
 	phase "focus rings on a team member's social links and the display preferences (Chromium)" node "$HERE/focus-rings.mjs"
+	phase "the mega menu's keyboard, hover intent, preview, drawer copy and reduced motion (Chromium)" node "$HERE/mega-menu.mjs"
 	phase "editor in a real browser (Chromium)" node "$HERE/browser.mjs"
 else
 	PHASES+=("SKIP  editor in a real browser (--no-browser)")

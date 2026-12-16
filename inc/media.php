@@ -85,6 +85,10 @@ function salt_image_slots(): array {
 		// The case study's story column, with or without the aside (SC-036).
 		'story'         => array( 'sizes' => '(min-width: 44rem) 42rem, calc(100vw - 2rem)' ),
 		'story-gallery' => array( 'sizes' => '(min-width: 48.01rem) 13rem, (min-width: 44rem) 20.25rem, (min-width: 40.01rem) calc((100vw - 3.5rem) / 2), calc(100vw - 2rem)' ),
+		// A mega menu link's picture, by the panel's layout (site-header.json).
+		'menu-cards'    => array( 'sizes' => '(min-width: 48.01rem) 17rem, 3.5rem' ),
+		'menu-grid'     => array( 'sizes' => '(min-width: 48.01rem) 25rem, 3.5rem' ),
+		'menu-rows'     => array( 'sizes' => '3.5rem' ),
 	);
 }
 
@@ -94,7 +98,7 @@ function salt_image_slots(): array {
  * when no band is given. An unknown slot, band or count is logged and gives
  * the unbanded sizes, or 100vw for an unknown slot.
  *
- * @param string      $slot    full|content|half|card|thumb|story|story-gallery.
+ * @param string      $slot    full|content|half|card|thumb|story|story-gallery|menu-cards|menu-grid|menu-rows.
  * @param string|null $band    full|wide|default|narrow, or null for unbanded.
  * @param string|null $columns '2'|'3'|'4' for a banded card.
  * @return string
