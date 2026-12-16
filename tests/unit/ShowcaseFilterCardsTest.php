@@ -14,7 +14,7 @@
 
 declare(strict_types=1);
 
-foreach ( array( 'acf', 'media', 'blog', 'gallery', 'work', 'service', 'terms', 'views' ) as $salt_shim ) {
+foreach ( array( 'acf', 'media', 'blog', 'gallery', 'work', 'service', 'terms', 'views', 'redirect' ) as $salt_shim ) {
 	require_once __DIR__ . '/../shims/' . $salt_shim . '.php';
 }
 unset( $salt_shim );
@@ -389,6 +389,63 @@ final class ShowcaseFilterCardsTest extends SaltTestCase {
 		);
 		$this->assertSame( $single, salt_case_study_index_page( $single ) );
 		$this->assertSame( $archive + array( 'feed' => 'feed' ), salt_case_study_index_page( $archive + array( 'feed' => 'feed' ) ) );
+	}
+
+	/**
+	 * Run the redirect handler; where it sent the request, or null.
+	 *
+	 * @return array{location: string, status: int}|null
+	 */
+	private function redirect(): ?array {
+		try {
+			salt_redirect_filtered_index_pages();
+		} catch ( Salt_Test_Redirect $redirect ) {
+			return array(
+				'location' => $redirect->location,
+				'status'   => $redirect->status,
+			);
+		}
+		return null;
+	}
+
+	public function test_a_filtered_index_redirects_its_paged_addresses_to_itself(): void {
+		$GLOBALS['salt_test_queried_id']       = 9001;
+		$GLOBALS['salt_test_permalinks'][9001] = 'https://example.test/work/';
+		$this->seed( array( array( 51 ), array( 52 ), array(), array() ) );
+		$this->seed_page( array( 'filter' => 'services' ) );
+
+		$GLOBALS['salt_test_query_vars'] = array();
+		$this->assertNull( $this->redirect(), 'The index itself is served.' );
+
+		$GLOBALS['salt_test_query_vars'] = array( 'paged' => 2 );
+		$this->assertSame(
+			array(
+				'location' => 'https://example.test/work/',
+				'status'   => 301,
+			),
+			$this->redirect(),
+			'/page/2/ is sent permanently to the index.'
+		);
+
+		$GLOBALS['salt_test_query_vars'] = array( 'page' => 3 );
+		$this->assertSame( 'https://example.test/work/', $this->redirect()['location'] ?? null, '/3/ is sent to the index too.' );
+	}
+
+	public function test_a_page_whose_filter_is_not_drawn_keeps_its_paged_addresses(): void {
+		$GLOBALS['salt_test_queried_id']       = 9001;
+		$GLOBALS['salt_test_permalinks'][9001] = 'https://example.test/work/';
+		$GLOBALS['salt_test_query_vars']       = array( 'paged' => 2 );
+
+		$this->seed( array( array( 51 ), array( 51 ), array(), array() ) );
+		$this->seed_page( array( 'filter' => 'services' ) );
+		$this->assertNull( $this->redirect(), 'One term: no filter is drawn, so /page/2/ is not redirected.' );
+
+		$this->seed( array() );
+		$this->seed_page( array( 'filter' => 'sectors' ) );
+		$this->assertNull( $this->redirect(), 'No terms: no redirect.' );
+
+		$this->seed_page( array( 'filter' => 'none' ) );
+		$this->assertNull( $this->redirect(), 'No filter set: no redirect.' );
 	}
 
 	public function test_a_page_whose_filter_is_not_drawn_leaves_the_archive_and_its_pages_alone(): void {

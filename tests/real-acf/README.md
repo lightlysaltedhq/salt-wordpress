@@ -213,6 +213,11 @@ and rerun on both PHP versions. Only `--offline` skips it, and the summary then 
    serves the stylesheet with the three taken out of the focus-ring rules, which is 3.0.0's
    stylesheet, and expects none of them to draw the ring and the reference still to.
    `SALT_HARNESS_SCREENSHOTS` keeps each focused control.
+   **The showcase filter** (`filter.mjs`): the contract's caption-card filter fixture as the
+   adapter draws it, with the contract's stylesheet and `assets/src/js/sections/filter.js`
+   deferred, checked against the contract's `script` text: a term's button pressed and the rest
+   not, the other items hidden, `data-filtered`, the status, `?show=` written by `replaceState`;
+   All undoing each; `?show=` applied at once on load; and a cut under reduced motion.
 7. **The editor, in headless Chromium** against the same server (`browser.mjs`):
    - the fixtures page's classic edit screen renders every row and layout with no console errors;
    - the faq section's collection query mode shows categories or items, and order and count unless
