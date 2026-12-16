@@ -286,6 +286,11 @@ function salt_view_rows( array $sections, string $key ): array {
  */
 function salt_view_collections( array $collections ): void {
 	$groups = array_column( array_map( static fn( array $g ): array => $g + array( 'collection' => $g['salt']['collection'] ), salt_generated_collection_groups() ), null, 'collection' );
+	$made   = array();
+	$links  = array();
+	if ( isset( $collections['sectors'] ) ) {
+		update_field( 'module_sector', 1, 'option' ); // A case naming its sectors has them on.
+	}
 	foreach ( $collections as $collection => $items ) {
 		$group  = $groups[ $collection ];
 		$native = (array) ( $group['salt']['native'] ?? array() );
@@ -315,7 +320,13 @@ function salt_view_collections( array $collections ): void {
 			);
 			$fields = array();
 			foreach ( $item as $name => $value ) {
-				$place = $native[ $name ] ?? ( 'id' === $name ? 'id' : null );
+				// A case study's sector record and services are linked once every collection is in.
+				if ( 'case-studies' === $collection && ( 'services' === $name || ( 'sector' === $name && isset( $collections['sectors'] ) ) ) ) {
+					$links[ (string) ( $item['id'] ?? '' ) ][ $name ] = $value;
+					continue;
+				}
+				// A resolved card's text is its summary, the excerpt, as the adapter seeds it.
+				$place = $native[ $name ] ?? ( 'id' === $name ? 'id' : ( 'text' === $name && 'case-studies' === $collection ? 'excerpt' : null ) );
 				if ( 'title' === $place ) {
 					$post['post_title'] = (string) $value;
 				} elseif ( 'body' === $place ) {
@@ -330,6 +341,16 @@ function salt_view_collections( array $collections ): void {
 			foreach ( $fields as $name => $value ) {
 				update_field( $name, $value, $id );
 			}
+			$made[ (string) $collection ][ (string) ( $item['id'] ?? '' ) ] = $id;
+		}
+	}
+	foreach ( $links as $work => $link ) {
+		$id = (int) ( $made['case-studies'][ $work ] ?? 0 );
+		if ( isset( $link['sector'] ) ) {
+			update_field( 'sectorRecord', (int) ( $made['sectors'][ (string) $link['sector'] ] ?? 0 ), $id );
+		}
+		if ( isset( $link['services'] ) ) {
+			update_field( 'services', array_values( array_filter( array_map( static fn( $s ): int => (int) ( $made['services'][ (string) $s ] ?? 0 ), (array) $link['services'] ) ) ), $id );
 		}
 	}
 }
@@ -548,6 +569,7 @@ switch ( $salt_view_kind ) {
 			)
 		);
 		update_field( 'sections', salt_view_rows( (array) ( $salt_view_doc['sections'] ?? array() ), 'field_salt_sections_container' ), $salt_view_id );
+		salt_view_collections( (array) ( $salt_view_input['collections'] ?? array() ) );
 		if ( '/' === $salt_view_path ) {
 			update_option( 'show_on_front', 'page' );
 			update_option( 'page_on_front', $salt_view_id );

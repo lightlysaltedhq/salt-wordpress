@@ -82,17 +82,18 @@ function salt_output_filter_noscript(): void {
 add_action( 'wp_head', 'salt_output_filter_noscript', 22 );
 
 /**
- * Whether the current singular page holds a showcase set to draw a filter:
- * case studies in the grid or list layout, filtered by sectors or
- * services. Read from the stored rows, before anything is drawn.
+ * Whether a page holds a showcase set to draw a filter: case studies in the
+ * grid or list layout, filtered by sectors or services. Read from the
+ * stored rows, before anything is drawn.
  *
+ * @param int $post_id The page, or 0 for the current singular one.
  * @return bool
  */
-function salt_page_has_filtered_showcase(): bool {
-	if ( ! salt_acf_active() || ! is_singular() ) {
+function salt_page_has_filtered_showcase( int $post_id = 0 ): bool {
+	if ( ! salt_acf_active() || ( 0 === $post_id && ! is_singular() ) ) {
 		return false;
 	}
-	$rows = get_field( 'sections' );
+	$rows = 0 === $post_id ? get_field( 'sections' ) : get_field( 'sections', $post_id );
 	foreach ( is_array( $rows ) ? $rows : array() as $row ) {
 		if ( is_array( $row )
 			&& 'collection-showcase' === ( $row['acf_fc_layout'] ?? '' )
@@ -104,6 +105,38 @@ function salt_page_has_filtered_showcase(): bool {
 	}
 	return false;
 }
+
+/**
+ * The case-study index as a page (the 'request' filter): where a published
+ * page sits at the case studies' archive address (/work/) and holds a
+ * filtered showcase, it is the index, on one page, in place of the
+ * paginated archive WordPress would otherwise draw there and which hides
+ * the page. Any other page at that address is left hidden, as before.
+ * The archive's paginated addresses keep their page number, so
+ * salt_redirect_filtered_index_pages() sends them to the index.
+ *
+ * @param array<string,mixed> $vars The request's query vars.
+ * @return array<string,mixed>
+ */
+function salt_case_study_index_page( array $vars ): array {
+	if ( 'work' !== ( $vars['post_type'] ?? '' ) || isset( $vars['work'] ) || isset( $vars['name'] ) || isset( $vars['p'] ) || isset( $vars['feed'] ) || ! salt_module_enabled( 'work' ) ) {
+		return $vars;
+	}
+	$archive = get_post_type_archive_link( 'work' );
+	$path    = is_string( $archive ) ? trim( (string) wp_parse_url( $archive, PHP_URL_PATH ), '/' ) : '';
+	$home    = trim( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ), '/' );
+	$path    = '' !== $home && str_starts_with( $path, $home . '/' ) ? substr( $path, strlen( $home ) + 1 ) : $path;
+	$page    = '' !== $path ? get_page_by_path( $path ) : null;
+	if ( ! $page instanceof WP_Post || 'publish' !== $page->post_status || ! salt_page_has_filtered_showcase( (int) $page->ID ) ) {
+		return $vars;
+	}
+	$index = array( 'pagename' => $path );
+	if ( isset( $vars['paged'] ) ) {
+		$index['paged'] = $vars['paged'];
+	}
+	return $index;
+}
+add_filter( 'request', 'salt_case_study_index_page' );
 
 /**
  * Redirect a filtered index's paginated addresses permanently to the index

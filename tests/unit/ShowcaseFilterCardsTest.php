@@ -318,4 +318,37 @@ final class ShowcaseFilterCardsTest extends SaltTestCase {
 		$GLOBALS['salt_test_fields']['current']['sections'] = array( array( 'filter' => 'none' ) + $row );
 		$this->assertFalse( salt_page_has_filtered_showcase() );
 	}
+
+	public function test_a_page_at_the_case_study_index_with_a_filter_stands_in_for_the_archive(): void {
+		$GLOBALS['salt_test_archive_links'] = array( 'work' => 'https://example.test/work/' );
+		$GLOBALS['salt_test_paths']         = array( 'work' => 'page' );
+		$archive                            = array( 'post_type' => 'work' );
+
+		$this->assertSame( $archive, salt_case_study_index_page( $archive ), 'A page with no filtered showcase stays hidden, as before.' );
+
+		$GLOBALS['salt_test_fields']['9001']['sections'] = array(
+			array(
+				'acf_fc_layout' => 'collection-showcase',
+				'source'        => 'case-studies',
+				'layout'        => 'grid',
+				'filter'        => 'services',
+			),
+		);
+		$this->assertSame( array( 'pagename' => 'work' ), salt_case_study_index_page( $archive ) );
+		$this->assertSame(
+			array(
+				'pagename' => 'work',
+				'paged'    => '2',
+			),
+			salt_case_study_index_page( $archive + array( 'paged' => '2' ) ),
+			'The page number is kept, so the paged address is redirected to the index.'
+		);
+		$single = array(
+			'post_type' => 'work',
+			'work'      => 'hill-school',
+			'name'      => 'hill-school',
+		);
+		$this->assertSame( $single, salt_case_study_index_page( $single ) );
+		$this->assertSame( $archive + array( 'feed' => 'feed' ), salt_case_study_index_page( $archive + array( 'feed' => 'feed' ) ) );
+	}
 }
