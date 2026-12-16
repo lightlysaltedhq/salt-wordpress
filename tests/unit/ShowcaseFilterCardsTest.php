@@ -498,6 +498,28 @@ final class ShowcaseFilterCardsTest extends SaltTestCase {
 		);
 	}
 
+	public function test_related_case_studies_leave_out_a_password_protected_one(): void {
+		$this->seed(
+			array(
+				0 => array( 52 ),
+				1 => array( 52 ),
+				2 => array( 52 ),
+				3 => array( 52 ),
+			)
+		);
+		foreach ( $GLOBALS['salt_test_posts'] as $post ) {
+			if ( 62 === (int) $post->ID ) {
+				$post->post_password = 'secret';
+			}
+		}
+
+		$this->assertSame(
+			array( 63, 64 ),
+			array_map( static fn( WP_Post $p ): int => (int) $p->ID, salt_case_study_related( 61 )['posts'] ),
+			'Project 62 shares the service but is password-protected, so it is left out, as the image fallback and the project count leave it out.'
+		);
+	}
+
 	public function test_related_case_studies_are_off_until_the_site_turns_them_on(): void {
 		$this->assertFalse( salt_case_study_settings()['related'] );
 		$GLOBALS['salt_test_fields']['option']['case_study_related'] = 1;

@@ -17,13 +17,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The published case studies, in the case studies' stored order (the work
- * post type's default order, salt_query_default_args()).
+ * The published case studies that are not password-protected, in the case
+ * studies' stored order (the work post type's default order,
+ * salt_query_default_args()).
  *
- * @param bool $with_protected Whether a password-protected case study is kept.
  * @return WP_Post[]
  */
-function salt_case_studies_in_order( bool $with_protected = false ): array {
+function salt_case_studies_in_order(): array {
 	$defaults = salt_query_default_args( 'work' );
 	$posts    = get_posts(
 		array(
@@ -34,9 +34,6 @@ function salt_case_studies_in_order( bool $with_protected = false ): array {
 			'numberposts' => -1,
 		)
 	);
-	if ( $with_protected ) {
-		return $posts;
-	}
 	return array_values( array_filter( $posts, static fn( WP_Post $post ): bool => '' === (string) ( $post->post_password ?? '' ) ) );
 }
 
@@ -144,7 +141,7 @@ function salt_sector_project_count( WP_Post $sector, array $case_studies ): int 
 
 /**
  * The case-study view's related list (site.caseStudy.related): up to three
- * other published case studies that share this one's sector or one of its
+ * other published case studies, none password-protected, that share this one's sector or one of its
  * services, in the case studies' stored order, and the sector they all
  * share with it, when they do.
  *
@@ -162,7 +159,7 @@ function salt_case_study_related( int $work_id ): array {
 
 	$related = array();
 	$shared  = '' !== $sector;
-	foreach ( salt_case_studies_in_order( true ) as $other ) {
+	foreach ( salt_case_studies_in_order() as $other ) {
 		if ( (int) $other->ID === $work_id ) {
 			continue;
 		}
