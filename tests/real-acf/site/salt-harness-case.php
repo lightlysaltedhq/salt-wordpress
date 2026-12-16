@@ -16,8 +16,7 @@
  *    whose language pack is not installed), so dates display in it
  *    (section#display-forms);
  *  - the labels (site.labels, merged over the theme's), the arrow
- *    (site.arrow; the theme's own when the case gives none, as
- *    page/filter-showcase draws the default arrow without naming it), the collection indexes
+ *    (site.arrow, none when the case has none), the collection indexes
  *    (site.collectionIndexes, by the contract's singular keys) and search
  *    (site.search, off when the case has none);
  *  - the share settings (document.share): the address shared, which the
@@ -59,7 +58,7 @@ if ( null !== salt_harness_case() ) {
 		add_filter( 'locale', static fn() => str_replace( '-', '_', $salt_harness_locale ) );
 	}
 	add_filter( 'salt_contract_labels', static fn( $labels ) => array_merge( (array) $labels, (array) ( $salt_harness_site['labels'] ?? array() ) ) );
-	add_filter( 'salt_contract_arrow', static fn( $arrow ) => array_key_exists( 'arrow', $salt_harness_site ) ? $salt_harness_site['arrow'] : $arrow );
+	add_filter( 'salt_contract_arrow', static fn() => $salt_harness_site['arrow'] ?? null );
 	add_filter( 'salt_contract_search', static fn() => $salt_harness_site['search'] ?? null );
 	add_filter(
 		'salt_collection_index_url',
