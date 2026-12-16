@@ -301,22 +301,67 @@ final class ShowcaseFilterCardsTest extends SaltTestCase {
 		$this->assertSame( array( 'id' => 'other-js' ), salt_collection_filter_script_labels( array( 'id' => 'other-js' ) ) );
 	}
 
-	public function test_a_page_with_a_filtered_showcase_is_found_before_it_is_drawn(): void {
-		if ( ! function_exists( 'acf_add_local_field_group' ) ) {
-			$this->markTestSkipped( 'The ACF shim is not loaded.' );
-		}
-		$row = array(
-			'acf_fc_layout' => 'collection-showcase',
-			'source'        => 'case-studies',
-			'layout'        => 'grid',
-			'filter'        => 'sectors',
+	/**
+	 * Seed the page's stored rows: one showcase over the case studies.
+	 *
+	 * @param array<string,mixed> $fields The showcase's fields.
+	 * @return void
+	 */
+	private function seed_page( array $fields ): void {
+		$fields = $fields + array(
+			'source' => 'case-studies',
+			'layout' => 'grid',
+			'query'  => array(
+				'mode'  => 'automatic',
+				'count' => 2,
+			),
 		);
-		$GLOBALS['salt_test_fields']['current']['sections'] = array( $row );
-		$this->assertTrue( salt_page_has_filtered_showcase() );
-		$GLOBALS['salt_test_fields']['current']['sections'] = array( array( 'layout' => 'featured' ) + $row );
+		salt_test_seed_fc(
+			array(
+				array(
+					'layout' => 'collection-showcase',
+					'fields' => $fields,
+				),
+			)
+		);
+		// The same row as get_field() returns it (the page in place and the
+		// page at the archive's address, 9001 in the get_page_by_path() shim).
+		$stored = array( array( 'acf_fc_layout' => 'collection-showcase' ) + $fields );
+		$GLOBALS['salt_test_fields']['current']['sections'] = $stored;
+		$GLOBALS['salt_test_fields']['9001']['sections']    = $stored;
+	}
+
+	public function test_the_routing_reaches_the_filter_decision_before_any_section_is_drawn(): void {
+		// The section's resolver file is loaded only when a section is drawn;
+		// the 'request' filter and 'template_redirect' run before that.
+		foreach ( array( 'salt_collection_showcase_row_filter', 'salt_collection_showcase_filter' ) as $function ) {
+			$this->assertStringEndsWith( '/inc/services/collection-filter.php', (string) ( new ReflectionFunction( $function ) )->getFileName(), "{$function}() is defined beside the routing that asks it." );
+		}
+		$this->assertStringContainsString( "require_once SALT_DIR . '/inc/services/collection-filter.php';", (string) file_get_contents( dirname( __DIR__, 2 ) . '/functions.php' ), 'functions.php loads it on every request.' );
+	}
+
+	public function test_a_page_has_a_filtered_showcase_only_where_the_filter_is_drawn(): void {
+		$this->seed( array( array( 51 ), array( 52 ), array(), array() ) );
+		$this->seed_page( array( 'filter' => 'services' ) );
+		$this->assertTrue( salt_page_has_filtered_showcase(), 'Two terms among the selected case studies: the filter is drawn.' );
+		$this->seed_page(
+			array(
+				'filter' => 'services',
+				'layout' => 'featured',
+			)
+		);
 		$this->assertFalse( salt_page_has_filtered_showcase() );
-		$GLOBALS['salt_test_fields']['current']['sections'] = array( array( 'filter' => 'none' ) + $row );
+		$this->seed_page( array( 'filter' => 'none' ) );
 		$this->assertFalse( salt_page_has_filtered_showcase() );
+
+		$this->seed( array( array( 51 ), array( 51 ), array(), array() ) );
+		$this->seed_page( array( 'filter' => 'services' ) );
+		$this->assertFalse( salt_page_has_filtered_showcase(), 'One term: no filter is drawn.' );
+
+		$this->seed( array() );
+		$this->seed_page( array( 'filter' => 'sectors' ) );
+		$this->assertFalse( salt_page_has_filtered_showcase(), 'No terms (the sector records are off): no filter is drawn.' );
+		$this->assertFalse( wp_script_is( 'salt-section-filter' ), 'Asking does not load the script.' );
 	}
 
 	public function test_a_page_at_the_case_study_index_with_a_filter_stands_in_for_the_archive(): void {
@@ -326,14 +371,8 @@ final class ShowcaseFilterCardsTest extends SaltTestCase {
 
 		$this->assertSame( $archive, salt_case_study_index_page( $archive ), 'A page with no filtered showcase stays hidden, as before.' );
 
-		$GLOBALS['salt_test_fields']['9001']['sections'] = array(
-			array(
-				'acf_fc_layout' => 'collection-showcase',
-				'source'        => 'case-studies',
-				'layout'        => 'grid',
-				'filter'        => 'services',
-			),
-		);
+		$this->seed( array( array( 51 ), array( 52 ), array(), array() ) );
+		$this->seed_page( array( 'filter' => 'services' ) );
 		$this->assertSame( array( 'pagename' => 'work' ), salt_case_study_index_page( $archive ) );
 		$this->assertSame(
 			array(
@@ -350,6 +389,21 @@ final class ShowcaseFilterCardsTest extends SaltTestCase {
 		);
 		$this->assertSame( $single, salt_case_study_index_page( $single ) );
 		$this->assertSame( $archive + array( 'feed' => 'feed' ), salt_case_study_index_page( $archive + array( 'feed' => 'feed' ) ) );
+	}
+
+	public function test_a_page_whose_filter_is_not_drawn_leaves_the_archive_and_its_pages_alone(): void {
+		$GLOBALS['salt_test_archive_links'] = array( 'work' => 'https://example.test/work/' );
+		$GLOBALS['salt_test_paths']         = array( 'work' => 'page' );
+		$archive                            = array( 'post_type' => 'work' );
+
+		$this->seed( array( array( 51 ), array( 51 ), array(), array() ) );
+		$this->seed_page( array( 'filter' => 'services' ) );
+		$this->assertSame( $archive, salt_case_study_index_page( $archive ), 'One term: the paginated archive is kept.' );
+		$this->assertSame( $archive + array( 'paged' => '2' ), salt_case_study_index_page( $archive + array( 'paged' => '2' ) ) );
+
+		$this->seed( array() );
+		$this->seed_page( array( 'filter' => 'sectors' ) );
+		$this->assertSame( $archive, salt_case_study_index_page( $archive ), 'No terms: the paginated archive is kept.' );
 	}
 
 	// -----------------------------------------------------------------

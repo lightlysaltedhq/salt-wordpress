@@ -3,8 +3,11 @@
  * The collection showcase's filter outside the section (salt-contract 3.2.0
  * markup/collection-showcase.json and markup/page.json, ID-4468): its
  * deferred script, loaded only where a showcase draws a filter, its status
- * labels on the script tag, the head's scriptless style, and the permanent
- * redirect of a filtered case-study index's paginated addresses.
+ * labels on the script tag, the head's scriptless style, whether a row
+ * draws a filter (here, not in the section's resolver file, which is loaded
+ * only when a section is drawn, so the routing below can ask before any
+ * is), and the permanent redirect of a filtered case-study index's
+ * paginated addresses.
  *
  * @package Salt
  */
@@ -82,28 +85,93 @@ function salt_output_filter_noscript(): void {
 add_action( 'wp_head', 'salt_output_filter_noscript', 22 );
 
 /**
- * Whether a page holds a showcase set to draw a filter: case studies in the
- * grid or list layout, filtered by sectors or services. Read from the
- * stored rows, before anything is drawn.
+ * The current showcase row's filter: its source, layout and filter read as
+ * the resolver reads them, through salt_collection_showcase_filter(). The
+ * one answer to whether a row draws a filter, for the resolver and for the
+ * case-study index's routing (salt_page_has_filtered_showcase()). Loads
+ * nothing.
+ *
+ * @return array{kind: string, posts: WP_Post[], terms: array<int,array{slug: string, name: string}>, carried: array<int,array<int,array{id: int, slug: string, name: string, order: int}>>}|null
+ */
+function salt_collection_showcase_row_filter(): ?array {
+	$sub    = static fn( string $field ) => function_exists( 'get_sub_field' ) ? get_sub_field( $field ) : null;
+	$source = (string) $sub( 'source' );
+	if ( ! salt_collection_source_installed( $source ) ) {
+		return null;
+	}
+	$layout = in_array( $sub( 'layout' ), array( 'grid', 'list', 'featured', 'accordion', 'index' ), true ) ? (string) $sub( 'layout' ) : 'grid';
+	$kind   = in_array( $sub( 'filter' ), array( 'sectors', 'services' ), true ) ? (string) $sub( 'filter' ) : 'none';
+	return salt_collection_showcase_filter( $source, $layout, $kind );
+}
+
+/**
+ * The showcase's filter, when it is on (markup/collection-showcase.json,
+ * the filter group's when): case studies in the grid or list layout,
+ * filtered by sectors or services, whose selected items carry two or more
+ * of its terms. Only then is every item the query selects drawn, its count
+ * not applied, and the filter's script enqueued (by the resolver);
+ * otherwise null, and the section draws as it would with no filter.
+ *
+ * @param string $source Contract source id.
+ * @param string $layout The section's layout.
+ * @param string $kind   sectors|services|none.
+ * @return array{kind: string, posts: WP_Post[], terms: array<int,array{slug: string, name: string}>, carried: array<int,array<int,array{id: int, slug: string, name: string, order: int}>>}|null
+ */
+function salt_collection_showcase_filter( string $source, string $layout, string $kind ): ?array {
+	if ( 'case-studies' !== $source || ! in_array( $layout, array( 'grid', 'list' ), true ) || ! in_array( $kind, array( 'sectors', 'services' ), true ) ) {
+		return null;
+	}
+
+	$posts   = salt_collection_query( $source, true );
+	$carried = array();
+	$terms   = array();
+	foreach ( $posts as $post ) {
+		$carried[ (int) $post->ID ] = salt_case_study_terms( $post, $kind );
+		foreach ( $carried[ (int) $post->ID ] as $term ) {
+			$terms[ $term['id'] ] = $term;
+		}
+	}
+	if ( count( $terms ) < 2 ) {
+		return null;
+	}
+
+	return array(
+		'kind'    => $kind,
+		'posts'   => $posts,
+		'terms'   => array_map(
+			static fn( array $term ): array => array(
+				'slug' => $term['slug'],
+				'name' => $term['name'],
+			),
+			salt_case_study_terms_sorted( array_values( $terms ) )
+		),
+		'carried' => $carried,
+	);
+}
+
+/**
+ * Whether a page holds a showcase that draws a filter: the same answer the
+ * section gives as it draws (salt_collection_showcase_row_filter()), read
+ * from the stored rows before anything is drawn. A showcase set to filter
+ * whose case studies carry fewer than two terms draws no filter and does
+ * not count. Walks the rows to the end, which ends the ACF loop, so the
+ * template's own have_rows() loop starts afresh.
  *
  * @param int $post_id The page, or 0 for the current singular one.
  * @return bool
  */
 function salt_page_has_filtered_showcase( int $post_id = 0 ): bool {
-	if ( ! salt_acf_active() || ( 0 === $post_id && ! is_singular() ) ) {
+	if ( ! salt_acf_active() || ! function_exists( 'have_rows' ) || ( 0 === $post_id && ! is_singular() ) ) {
 		return false;
 	}
-	$rows = 0 === $post_id ? get_field( 'sections' ) : get_field( 'sections', $post_id );
-	foreach ( is_array( $rows ) ? $rows : array() as $row ) {
-		if ( is_array( $row )
-			&& 'collection-showcase' === ( $row['acf_fc_layout'] ?? '' )
-			&& 'case-studies' === ( $row['source'] ?? '' )
-			&& in_array( $row['layout'] ?? 'grid', array( 'grid', 'list' ), true )
-			&& in_array( $row['filter'] ?? 'none', array( 'sectors', 'services' ), true ) ) {
-			return true;
+	$found = false;
+	while ( have_rows( 'sections', 0 === $post_id ? false : $post_id ) ) {
+		the_row();
+		if ( ! $found && 'collection-showcase' === salt_section_slug_for_layout( (string) get_row_layout() ) ) {
+			$found = null !== salt_collection_showcase_row_filter();
 		}
 	}
-	return false;
+	return $found;
 }
 
 /**

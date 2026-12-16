@@ -65,9 +65,12 @@ function salt_resolve_section_collection_showcase( array $context ): ?array {
 	$cards_style = in_array( $layout, array( 'grid', 'list', 'featured' ), true ) && 'testimonials' !== $source ? $choice( $sub( 'cardStyle' ), array( 'standard', 'caption', 'outline' ), 'standard' ) : 'standard';
 	$fallback    = in_array( $source, array( 'services', 'sectors' ), true ) && in_array( $layout, array( 'grid', 'list', 'featured' ), true ) && $flag( 'imageFallback', false );
 	$counted     = 'sectors' === $source && in_array( $layout, array( 'grid', 'list', 'featured' ), true ) && $flag( 'showCount', false );
-	$filter      = salt_collection_showcase_filter( $source, $layout, $choice( $sub( 'filter' ), array( 'sectors', 'services' ), 'none' ) );
+	$filter      = salt_collection_showcase_row_filter();
 	$posts       = null !== $filter ? $filter['posts'] : salt_collection_query( $source );
 	$studies     = $fallback || $counted ? salt_case_studies_in_order() : array();
+	if ( null !== $filter ) {
+		salt_enqueue_collection_filter();
+	}
 
 	$cards = array();
 	foreach ( $posts as $i => $post ) {
@@ -257,52 +260,6 @@ function salt_collection_index_groups( array $cards, string $taxonomy ): array {
 		);
 	}
 	return $groups;
-}
-
-/**
- * The showcase's filter, when it is on (markup/collection-showcase.json,
- * the filter group's when): case studies in the grid or list layout,
- * filtered by sectors or services, whose selected items carry two or more
- * of its terms. Only then is every item the query selects drawn, its count
- * not applied, and the filter's script enqueued; otherwise null, and the
- * section draws as it would with no filter.
- *
- * @param string $source Contract source id.
- * @param string $layout The section's layout.
- * @param string $kind   sectors|services|none.
- * @return array{kind: string, posts: WP_Post[], terms: array<int,array{slug: string, name: string}>, carried: array<int,array<int,array{id: int, slug: string, name: string, order: int}>>}|null
- */
-function salt_collection_showcase_filter( string $source, string $layout, string $kind ): ?array {
-	if ( 'case-studies' !== $source || ! in_array( $layout, array( 'grid', 'list' ), true ) || ! in_array( $kind, array( 'sectors', 'services' ), true ) ) {
-		return null;
-	}
-
-	$posts   = salt_collection_query( $source, true );
-	$carried = array();
-	$terms   = array();
-	foreach ( $posts as $post ) {
-		$carried[ (int) $post->ID ] = salt_case_study_terms( $post, $kind );
-		foreach ( $carried[ (int) $post->ID ] as $term ) {
-			$terms[ $term['id'] ] = $term;
-		}
-	}
-	if ( count( $terms ) < 2 ) {
-		return null;
-	}
-
-	salt_enqueue_collection_filter();
-	return array(
-		'kind'    => $kind,
-		'posts'   => $posts,
-		'terms'   => array_map(
-			static fn( array $term ): array => array(
-				'slug' => $term['slug'],
-				'name' => $term['name'],
-			),
-			salt_case_study_terms_sorted( array_values( $terms ) )
-		),
-		'carried' => $carried,
-	);
 }
 
 /**
