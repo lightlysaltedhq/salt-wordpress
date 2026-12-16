@@ -302,33 +302,30 @@ final class ShowcaseFilterCardsTest extends SaltTestCase {
 	}
 
 	/**
-	 * Seed the page's stored rows: one showcase over the case studies.
+	 * Seed a page's stored rows: one showcase over the case studies, in its
+	 * sections field, read only for that page (the ACF shim's scope).
 	 *
 	 * @param array<string,mixed> $fields The showcase's fields.
+	 * @param int                 $post   The page, or 0 for the current one.
 	 * @return void
 	 */
-	private function seed_page( array $fields ): void {
-		$fields = $fields + array(
-			'source' => 'case-studies',
-			'layout' => 'grid',
-			'query'  => array(
-				'mode'  => 'automatic',
-				'count' => 2,
-			),
-		);
+	private function seed_page( array $fields, int $post = 0 ): void {
 		salt_test_seed_fc(
 			array(
 				array(
 					'layout' => 'collection-showcase',
-					'fields' => $fields,
+					'fields' => $fields + array(
+						'source' => 'case-studies',
+						'layout' => 'grid',
+						'query'  => array(
+							'mode'  => 'automatic',
+							'count' => 2,
+						),
+					),
 				),
-			)
+			),
+			array( 'sections', 0 === $post ? 'current' : (string) $post )
 		);
-		// The same row as get_field() returns it (the page in place and the
-		// page at the archive's address, 9001 in the get_page_by_path() shim).
-		$stored = array( array( 'acf_fc_layout' => 'collection-showcase' ) + $fields );
-		$GLOBALS['salt_test_fields']['current']['sections'] = $stored;
-		$GLOBALS['salt_test_fields']['9001']['sections']    = $stored;
 	}
 
 	public function test_the_routing_reaches_the_filter_decision_before_any_section_is_drawn(): void {
@@ -372,7 +369,7 @@ final class ShowcaseFilterCardsTest extends SaltTestCase {
 		$this->assertSame( $archive, salt_case_study_index_page( $archive ), 'A page with no filtered showcase stays hidden, as before.' );
 
 		$this->seed( array( array( 51 ), array( 52 ), array(), array() ) );
-		$this->seed_page( array( 'filter' => 'services' ) );
+		$this->seed_page( array( 'filter' => 'services' ), 9001 );
 		$this->assertSame( array( 'pagename' => 'work' ), salt_case_study_index_page( $archive ) );
 		$this->assertSame(
 			array(
@@ -452,7 +449,7 @@ final class ShowcaseFilterCardsTest extends SaltTestCase {
 		$GLOBALS['salt_test_archive_links'] = array( 'work' => 'https://example.test/work/' );
 		$GLOBALS['salt_test_paths']         = array( 'work' => 'page' );
 		$this->seed( array( array( 51 ), array( 52 ), array(), array() ) );
-		$this->seed_page( array( 'filter' => 'services' ) );
+		$this->seed_page( array( 'filter' => 'services' ), 9001 );
 		$this->assertSame( array( 'pagename' => 'work' ), salt_case_study_index_page( array( 'post_type' => 'work' ) ), 'The archive itself is replaced.' );
 
 		$search = array(
@@ -479,12 +476,12 @@ final class ShowcaseFilterCardsTest extends SaltTestCase {
 		$archive                            = array( 'post_type' => 'work' );
 
 		$this->seed( array( array( 51 ), array( 51 ), array(), array() ) );
-		$this->seed_page( array( 'filter' => 'services' ) );
+		$this->seed_page( array( 'filter' => 'services' ), 9001 );
 		$this->assertSame( $archive, salt_case_study_index_page( $archive ), 'One term: the paginated archive is kept.' );
 		$this->assertSame( $archive + array( 'paged' => '2' ), salt_case_study_index_page( $archive + array( 'paged' => '2' ) ) );
 
 		$this->seed( array() );
-		$this->seed_page( array( 'filter' => 'sectors' ) );
+		$this->seed_page( array( 'filter' => 'sectors' ), 9001 );
 		$this->assertSame( $archive, salt_case_study_index_page( $archive ), 'No terms: the paginated archive is kept.' );
 	}
 

@@ -54,11 +54,22 @@ if ( ! function_exists( 'have_rows' ) ) {
 	 * have_rows shim. Past the last row it ends the loop, as ACF does, so
 	 * the next have_rows() loop starts again from the first row.
 	 *
-	 * @param string $selector Field selector.
+	 * Rows seeded with a scope (salt_test_seed_fc()) belong to one field of
+	 * one post, as in ACF: a call naming another selector or another post
+	 * finds none. Without a scope every call finds the seeded rows.
+	 *
+	 * @param string          $selector Field selector.
+	 * @param int|string|bool $post_id  The post, or false (0) for the current one.
 	 * @return bool
 	 */
-	function have_rows( string $selector ): bool {
-		unset( $selector );
+	function have_rows( string $selector, $post_id = false ): bool {
+		$scope = $GLOBALS['salt_test_fc']['scope'] ?? null;
+		if ( null !== $scope ) {
+			$post = in_array( $post_id, array( false, null, 0, '0', '' ), true ) ? 'current' : (string) $post_id;
+			if ( array( $scope[0], $scope[1] ) !== array( $selector, $post ) ) {
+				return false;
+			}
+		}
 		$fc = $GLOBALS['salt_test_fc'] ?? array(
 			'rows' => array(),
 			'i'    => -1,
@@ -126,13 +137,17 @@ if ( ! function_exists( 'get_the_title' ) ) {
 /**
  * Seed the Flexible Content fixture rows.
  *
- * @param array<int,array<string,mixed>> $rows Rows: layout + fields.
+ * @param array<int,array<string,mixed>> $rows  Rows: layout + fields.
+ * @param array{0: string, 1: string}|null $scope The field and post they belong to
+ *                                               ('current' for the current post),
+ *                                               or null for every have_rows() call.
  * @return void
  */
-function salt_test_seed_fc( array $rows ): void {
+function salt_test_seed_fc( array $rows, ?array $scope = null ): void {
 	$GLOBALS['salt_test_fc'] = array(
-		'rows' => $rows,
-		'i'    => -1,
+		'rows'  => $rows,
+		'i'     => -1,
+		'scope' => $scope,
 	);
 }
 
