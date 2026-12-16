@@ -2,7 +2,7 @@
   "format": "salt-conformance/1",
   "contract": {
     "package": "@lightlysaltedhq/salt-contract",
-    "version": "3.2.0-rc.2"
+    "version": "3.2.0"
   },
   "platform": "wordpress",
   "implementation": {
@@ -35,7 +35,7 @@
   "stylesheets": {
     "served": "assets/dist/salt.0ba824e8e9/salt.css",
     "bundle": "styles/salt.css",
-    "contract": "3.2.0-rc.2",
+    "contract": "3.2.0",
     "ok": true,
     "status": "identical"
   },
