@@ -11,7 +11,8 @@
  *   live-site link opening in a new tab. Not drawn when it has no part.
  * - The aside: the project details, then the client, the sector and the
  *   delivered services, each row only when it has a value, and the aside
- *   only when a row is. A service links only to its own public page.
+ *   only when a row is. A service links only to its own public page, and
+ *   the sector to its own page while the site has sector pages on.
  *
  * Then the CreativeWork schema.
  *
@@ -71,7 +72,8 @@ while ( have_posts() ) {
 		}
 	}
 
-	$salt_sector = salt_case_study_name( $salt_work_id, 'sector' );
+	$salt_sector      = salt_case_study_name( $salt_work_id, 'sector' );
+	$salt_sector_href = salt_case_study_sector_href( $salt_work_id );
 
 	// The hero: the featured image, the story's first part and the view's one
 	// priority image, in either header variant.
@@ -157,7 +159,8 @@ while ( have_posts() ) {
 
 	// The aside: the project's facts, each row only when it has a value. A
 	// service is left out unless published, and links only to its own public
-	// page; client and sector are never links.
+	// page; the client is never a link, and the sector links to its page only
+	// with sector pages on (salt_case_study_sector_href()).
 	$salt_row  = static fn( string $part, string $label, string $values ): string => '<div class="salt-case-study-view__detail' . ( '' !== $part ? ' salt-case-study-view__' . $part : '' ) . '"><dt class="salt-case-study-view__detail-label">' . esc_html( $label ) . '</dt>' . $values . '</div>';
 	$salt_dd   = static fn( string $html ): string => '<dd class="salt-case-study-view__detail-value">' . $html . '</dd>';
 	$salt_rows = array();
@@ -168,7 +171,7 @@ while ( have_posts() ) {
 		$salt_rows[] = $salt_row( 'client', (string) $salt_labels['client'], $salt_dd( esc_html( $salt_client ) ) );
 	}
 	if ( '' !== $salt_sector ) {
-		$salt_rows[] = $salt_row( 'sector', (string) $salt_labels['sector'], $salt_dd( esc_html( $salt_sector ) ) );
+		$salt_rows[] = $salt_row( 'sector', (string) $salt_labels['sector'], $salt_dd( '' !== $salt_sector_href ? '<a class="salt-case-study-view__sector-link" href="' . esc_url( salt_contract_url( $salt_sector_href ) ) . '">' . esc_html( $salt_sector ) . '</a>' : esc_html( $salt_sector ) ) );
 	}
 	$salt_services = '';
 	foreach ( (array) get_field( 'services', $salt_work_id ) as $salt_service_id ) {

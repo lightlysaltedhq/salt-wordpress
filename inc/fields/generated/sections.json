@@ -3809,7 +3809,8 @@
                   "case-studies": "Case studies",
                   "testimonials": "Testimonials",
                   "posts": "Posts",
-                  "team": "Team"
+                  "team": "Team",
+                  "sectors": "Sectors"
                 },
                 "allow_null": 1
               },
@@ -3975,7 +3976,8 @@
                         "services": "service",
                         "case-studies": "work",
                         "testimonials": "testimonial",
-                        "posts": "post"
+                        "posts": "post",
+                        "sectors": "sector"
                       },
                       "userTick": "showOnWebsite"
                     }
@@ -4626,6 +4628,53 @@
                   "none": "None"
                 },
                 "default_value": "client"
+              },
+              {
+                "key": "field_salt_collection_showcase_show_count",
+                "label": "Show each sector's project count",
+                "name": "showCount",
+                "type": "true_false",
+                "instructions": "How many published case studies are in the sector, leaving out any that is password-protected, counted when the page is drawn and never stored. A sector with none shows no count.",
+                "conditional_logic": [
+                  [
+                    {
+                      "field": "field_salt_collection_showcase_source",
+                      "operator": "==",
+                      "value": "sectors"
+                    },
+                    {
+                      "field": "field_salt_collection_showcase_layout",
+                      "operator": "==",
+                      "value": "grid"
+                    }
+                  ],
+                  [
+                    {
+                      "field": "field_salt_collection_showcase_source",
+                      "operator": "==",
+                      "value": "sectors"
+                    },
+                    {
+                      "field": "field_salt_collection_showcase_layout",
+                      "operator": "==",
+                      "value": "featured"
+                    }
+                  ],
+                  [
+                    {
+                      "field": "field_salt_collection_showcase_source",
+                      "operator": "==",
+                      "value": "sectors"
+                    },
+                    {
+                      "field": "field_salt_collection_showcase_layout",
+                      "operator": "==",
+                      "value": "list"
+                    }
+                  ]
+                ],
+                "ui": 1,
+                "default_value": 0
               },
               {
                 "key": "field_salt_collection_showcase_image_fallback",

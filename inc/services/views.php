@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * shared ones, so the `salt_contract_labels` seam gives any of them. {n},
  * {q}, {kind} and {name} are replaced by salt_view_label(), never appended.
  *
- * @param string $view post|service|case-study|archive|search|not-found, or '' for none.
+ * @param string $view post|service|case-study|sector|archive|search|not-found, or '' for none.
  * @return array<string,string|array<string,string>>
  */
 function salt_view_label_defaults( string $view ): array {
@@ -92,6 +92,10 @@ function salt_view_label_defaults( string $view ): array {
 				'related'       => __( 'Related projects', 'salt' ),
 				/* translators: The related list's heading when every project shares this one's sector; {sector} is replaced by the sector's name. */
 				'relatedSector' => __( 'More {sector} projects', 'salt' ),
+			);
+		case 'sector':
+			return array(
+				'caseStudies' => __( 'Projects in this sector', 'salt' ),
 			);
 		case 'archive':
 			return $pagination + array(

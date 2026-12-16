@@ -1,4 +1,16 @@
 {
+  "sources": {
+    "services": {},
+    "case-studies": {},
+    "testimonials": {},
+    "posts": {},
+    "team": {},
+    "faqs": {},
+    "locations": {},
+    "sectors": {
+      "pages": true
+    }
+  },
   "sections": [
     "hero",
     "rich-text",

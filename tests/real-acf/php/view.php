@@ -28,6 +28,8 @@
  *    rest of the chrome for site/salt-harness-chrome.php (salt_view_chrome());
  *  - the page: a page with the document's title, at the case's path (the
  *    front page for /), its `document.sections` as rows of `sections`;
+ *  - sector: sector pages on, the sector at its path and its case studies
+ *    pointing at it (salt_harness_seed_sector());
  *  - post, service, case-study: the document as singles.php seeds it, at
  *    its path; a post's body as its `layout`'s first row (prose) and its
  *    `document.sections` as the rows after it,
@@ -633,6 +635,9 @@ switch ( $salt_view_kind ) {
 		salt_harness_seed_case_study( $salt_view_input );
 		salt_view_case_study_options( (array) ( $salt_view_input['site'] ?? array() ) );
 		salt_view_related( $salt_view_doc, $salt_view_media );
+		break;
+	case 'sector':
+		salt_harness_seed_sector( $salt_view_input );
 		break;
 	case 'archive':
 		$salt_view_slug = salt_harness_slug( (string) ( $salt_view_doc['href'] ?? $salt_view_path ) );

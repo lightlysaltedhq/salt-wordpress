@@ -167,7 +167,8 @@
 		"group_salt_options_case_studies": [
 			"case_study_header",
 			"case_study_header_tone",
-			"case_study_header_tone_dark"
+			"case_study_header_tone_dark",
+			"case_study_related"
 		],
 		"group_salt_options_company": [
 			"company_address",
@@ -240,6 +241,7 @@
 			"module_faq",
 			"module_location",
 			"module_sector",
+			"module_sector_pages",
 			"module_service",
 			"module_team_member",
 			"module_testimonial",
@@ -256,6 +258,7 @@
 			"body",
 			"buttons",
 			"captions",
+			"cardLine",
 			"cardStyle",
 			"cards",
 			"categories",
@@ -266,6 +269,7 @@
 			"divider",
 			"document",
 			"eyebrow",
+			"filter",
 			"firstPageOnly",
 			"fit",
 			"formIntro",
@@ -274,6 +278,7 @@
 			"heading",
 			"icon",
 			"image",
+			"imageFallback",
 			"images",
 			"intro",
 			"items",
@@ -294,6 +299,7 @@
 			"sections",
 			"settings",
 			"showAddress",
+			"showCount",
 			"showEmail",
 			"showIcons",
 			"showPhone",
@@ -553,7 +559,8 @@
 		"group_salt_options_case_studies": [
 			"case_study_header",
 			"case_study_header_tone",
-			"case_study_header_tone_dark"
+			"case_study_header_tone_dark",
+			"case_study_related"
 		],
 		"group_salt_options_company": [
 			"company_address",
@@ -629,6 +636,7 @@
 			"module_faq",
 			"module_location",
 			"module_sector",
+			"module_sector_pages",
 			"module_service",
 			"module_team_member",
 			"module_testimonial",
@@ -702,10 +710,14 @@
 			"sections_N_source"
 		],
 		"group_salt_sections / collection-showcase": [
+			"sections_N_cardLine",
+			"sections_N_cardStyle",
 			"sections_N_columns",
 			"sections_N_eyebrow",
+			"sections_N_filter",
 			"sections_N_groupByCategory",
 			"sections_N_heading",
+			"sections_N_imageFallback",
 			"sections_N_intro",
 			"sections_N_layout",
 			"sections_N_query",
@@ -728,6 +740,7 @@
 			"sections_N_settings_tone",
 			"sections_N_settings_toneDark",
 			"sections_N_settings_width",
+			"sections_N_showCount",
 			"sections_N_showIcons",
 			"sections_N_showRatings",
 			"sections_N_showTags",

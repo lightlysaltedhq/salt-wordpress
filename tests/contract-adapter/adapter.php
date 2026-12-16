@@ -775,6 +775,12 @@ function salt_adapter_render_section( array $input, array $ids ): string {
 		salt_adapter_stop( 3, sprintf( 'salt adapter: not shipped: Salt for WordPress has no section for %s%s.', $section, '' !== $source ? ' with source ' . $source : '' ) );
 	}
 
+	// A site offers the sectors source only with sector pages on, under the sectors switch.
+	if ( 'sectors' === $source ) {
+		$GLOBALS['salt_test_fields']['option']['module_sector']       = true;
+		$GLOBALS['salt_test_fields']['option']['module_sector_pages'] = true;
+	}
+
 	if ( 'listing' === $section ) {
 		require_once SALT_ADAPTER_THEME . '/tests/shims/listing.php';
 		$route                                    = $input['route'] ?? null;
