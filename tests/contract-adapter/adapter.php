@@ -366,7 +366,7 @@ function salt_adapter_seed_collections( array $collections, array $media ): arra
 					'post_content' => (string) ( $item['text'] ?? '' ),
 					'post_excerpt' => (string) ( $item['text'] ?? '' ),
 					'menu_order'   => $order,
-					'post_date'    => isset( $item['date'] ) ? gmdate( 'Y-m-d H:i:s', (int) strtotime( (string) $item['date'] ) ) : '',
+					'post_date'    => isset( $item['date'] ) ? gmdate( 'Y-m-d H:i:s', (int) strtotime( (string) $item['date'] ) ) : ( 'case-studies' === $collection ? gmdate( 'Y-m-d H:i:s', strtotime( '2026-12-31 UTC' ) - ( $order * 86400 ) ) : '' ),
 				)
 			);
 			if ( isset( $item['image'] ) && isset( $media[ (string) $item['image'] ] ) ) {

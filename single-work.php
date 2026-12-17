@@ -72,7 +72,8 @@ while ( have_posts() ) {
 		}
 	}
 
-	$salt_sectors = salt_case_study_sectors( $salt_work_id );
+	$salt_sectors     = salt_module_enabled( 'sector' ) ? salt_case_study_sectors( $salt_work_id ) : array();
+	$salt_sector_name = salt_case_study_name( $salt_work_id, 'sector' );
 
 	// The hero: the featured image, the story's first part and the view's one
 	// priority image, in either header variant.
@@ -176,6 +177,8 @@ while ( have_posts() ) {
 	}
 	if ( '' !== $salt_sector_values ) {
 		$salt_rows[] = $salt_row( 'sector', (string) $salt_labels['sector'], $salt_sector_values );
+	} elseif ( '' !== $salt_sector_name ) {
+		$salt_rows[] = $salt_row( 'sector', (string) $salt_labels['sector'], $salt_dd( esc_html( $salt_sector_name ) ) );
 	}
 	$salt_services = '';
 	foreach ( (array) get_field( 'services', $salt_work_id ) as $salt_service_id ) {
