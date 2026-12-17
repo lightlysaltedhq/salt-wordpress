@@ -787,13 +787,18 @@ function salt_adapter_render_section( array $input, array $ids ): string {
 
 	if ( 'listing' === $section ) {
 		require_once SALT_ADAPTER_THEME . '/tests/shims/listing.php';
-		$route                                    = $input['route'] ?? null;
+		$route          = $input['route'] ?? null;
+		$listing_source = str_starts_with( (string) ( $route['pagination']['hrefs']['1'] ?? '' ), '/sectors/' ) ? 'sectors' : 'posts';
+		if ( 'sectors' === $listing_source ) {
+			$GLOBALS['salt_test_fields']['option']['module_sector']       = true;
+			$GLOBALS['salt_test_fields']['option']['module_sector_pages'] = true;
+		}
 		$GLOBALS['salt_test_schema']['is_home']   = null !== $route;
 		$GLOBALS['salt_test_query_vars']['paged'] = $route['pagination']['current'] ?? 1;
 		$GLOBALS['salt_test_page_links']          = $route['pagination']['hrefs'] ?? array();
-		$listing_ids                              = salt_adapter_seed_collections( array( 'posts' => $route['cards'] ?? array() ), $ids['media'] );
+		$listing_ids                              = salt_adapter_seed_collections( array( $listing_source => $route['cards'] ?? array() ), $ids['media'] );
 		$GLOBALS['wp_query']                      = (object) array(
-			'posts'         => array_map( 'get_post', array_values( $listing_ids['posts'] ?? array() ) ),
+			'posts'         => array_map( 'get_post', array_values( $listing_ids[ $listing_source ] ?? array() ) ),
 			'max_num_pages' => $route['pagination']['total'] ?? 1,
 		);
 	}

@@ -34,7 +34,8 @@ function salt_resolve_section_listing( array $context ): ?array {
 	$sizes = salt_image_slot_sizes( 'card', $settings['container'], '3' );
 	$cards = array();
 	foreach ( $wp_query->posts as $post ) {
-		$card = salt_contract_view_card( $post, 'posts', $sizes );
+		$source = $post instanceof WP_Post && 'sector' === $post->post_type ? 'sectors' : 'posts';
+		$card   = salt_contract_view_card( $post, $source, $sizes );
 		if ( null !== $card ) {
 			$cards[] = $card;
 		}
