@@ -373,7 +373,7 @@ fi
 
 # This switches sectors on and creates public projects, so it must run after
 # every fixture and browser phase whose baseline assumes the default state.
-if [ "$LIMITS" = 0 ] && [ "$INPUT_VARS" = 0 ]; then
+if [ "$CONFORMANCE" = 0 ] && [ "$LIMITS" = 0 ] && [ "$INPUT_VARS" = 0 ]; then
 phase "sector relationship: two-way saves and fresh public routes" "$PHP" "$HERE/php/sector-relationships.php"
 fi
 
