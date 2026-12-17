@@ -75,7 +75,8 @@ wp_insert_post(
 	)
 );
 update_option( 'permalink_structure', '/%postname%/' );
-flush_rewrite_rules();
+// The switch clears rules at shutdown. The next HTTP request must rebuild them.
+do_action( 'shutdown' );
 
 $archive                               = (string) get_post_type_archive_link( 'sector' );
 list( $archive_status, $archive_body ) = salt_harness_get( $archive );
