@@ -158,7 +158,13 @@ function salt_prepare_sector_archive_query( WP_Query $query ): void {
 		return;
 	}
 	$query->set( 'has_password', false );
-	$query->set( 'orderby', array( 'menu_order' => 'ASC', 'ID' => 'ASC' ) );
+	$query->set(
+		'orderby',
+		array(
+			'menu_order' => 'ASC',
+			'ID'         => 'ASC',
+		)
+	);
 	$query->set( 'salt_sector_archive', true );
 }
 add_action( 'pre_get_posts', 'salt_prepare_sector_archive_query' );
@@ -246,7 +252,7 @@ function salt_sector_case_studies( int $sector_id ): array {
 	return array_values(
 		array_filter(
 			salt_case_studies_in_order(),
-			static fn( WP_Post $post ): bool => in_array( $sector_id, array_map( static fn( WP_Post $sector ): int => (int) $sector->ID, salt_case_study_sectors( (int) $post->ID ) ), true )
+			static fn( WP_Post $post ): bool => '' !== trim( (string) $post->post_title ) && in_array( $sector_id, array_map( static fn( WP_Post $sector ): int => (int) $sector->ID, salt_case_study_sectors( (int) $post->ID ) ), true )
 		)
 	);
 }

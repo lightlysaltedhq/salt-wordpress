@@ -125,7 +125,10 @@ function salt_case_study_sectors( int $work_id ): array {
  */
 function salt_service_case_studies( int $service_id ): array {
 	$posts = salt_related_posts( get_post_meta( $service_id, 'caseStudies', true ), 'work' );
-	usort( $posts, static fn( WP_Post $a, WP_Post $b ): int => strcmp( $b->post_date, $a->post_date ) );
+	usort(
+		$posts,
+		static fn( WP_Post $a, WP_Post $b ): int => array( $b->post_date, (int) $b->ID ) <=> array( $a->post_date, (int) $a->ID )
+	);
 	return $posts;
 }
 

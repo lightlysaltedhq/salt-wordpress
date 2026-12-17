@@ -171,7 +171,7 @@ while ( have_posts() ) {
 	}
 	$salt_sector_values = '';
 	foreach ( $salt_sectors as $salt_sector ) {
-		$salt_sector_href   = salt_sector_pages_enabled() && is_post_publicly_viewable( $salt_sector ) ? (string) get_permalink( $salt_sector ) : '';
+		$salt_sector_href    = salt_sector_pages_enabled() && is_post_publicly_viewable( $salt_sector ) ? (string) get_permalink( $salt_sector ) : '';
 		$salt_sector_values .= $salt_dd( '' !== $salt_sector_href ? '<a class="salt-case-study-view__sector-link" href="' . esc_url( salt_contract_url( $salt_sector_href ) ) . '">' . esc_html( salt_view_title( $salt_sector ) ) . '</a>' : esc_html( salt_view_title( $salt_sector ) ) );
 	}
 	if ( '' !== $salt_sector_values ) {
