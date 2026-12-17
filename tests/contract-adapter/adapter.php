@@ -380,7 +380,7 @@ function salt_adapter_seed_collections( array $collections, array $media ): arra
 				// services point at records seeded later in the case, so they
 				// are linked once every collection is in; protected is the
 				// post's password.
-				if ( 'case-studies' === $collection && ( 'services' === $key || ( 'sector' === $key && isset( $sector_ids[ (string) $value ] ) ) ) ) {
+				if ( 'case-studies' === $collection && ( 'services' === $key || 'sectors' === $key || ( 'sector' === $key && isset( $sector_ids[ (string) $value ] ) ) ) ) {
 					$links[ $next ][ $key ] = $value;
 					continue;
 				}
@@ -440,8 +440,12 @@ function salt_adapter_seed_collections( array $collections, array $media ): arra
 		if ( isset( $link['sector'] ) ) {
 			$GLOBALS['salt_test_meta'][ $post_id ]['sectorRecord'] = (int) ( $ids['sectors'][ (string) $link['sector'] ] ?? 0 );
 		}
+		if ( isset( $link['sectors'] ) ) {
+			$GLOBALS['salt_test_meta'][ $post_id ]['sectors'] = array_values( array_filter( array_map( static fn( $id ): int => (int) ( $ids['sectors'][ (string) $id ] ?? 0 ), (array) $link['sectors'] ) ) );
+		}
 		if ( isset( $link['services'] ) ) {
 			$GLOBALS['salt_test_fields'][ (string) $post_id ]['services'] = array_values( array_filter( array_map( static fn( $id ): int => (int) ( $ids['services'][ (string) $id ] ?? 0 ), (array) $link['services'] ) ) );
+			$GLOBALS['salt_test_meta'][ $post_id ]['services']            = $GLOBALS['salt_test_fields'][ (string) $post_id ]['services'];
 		}
 	}
 	return $ids;

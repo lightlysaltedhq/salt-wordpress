@@ -158,6 +158,7 @@ function salt_prepare_sector_archive_query( WP_Query $query ): void {
 		return;
 	}
 	$query->set( 'has_password', false );
+	$query->set( 'orderby', array( 'menu_order' => 'ASC', 'ID' => 'ASC' ) );
 	$query->set( 'salt_sector_archive', true );
 }
 add_action( 'pre_get_posts', 'salt_prepare_sector_archive_query' );
@@ -174,7 +175,7 @@ function salt_sector_archive_nonblank_title( string $where, WP_Query $query ): s
 	if ( ! $query->get( 'salt_sector_archive' ) ) {
 		return $where;
 	}
-	return $where . " AND {$wpdb->posts}.post_title <> ''";
+	return $where . " AND TRIM({$wpdb->posts}.post_title) <> ''";
 }
 add_filter( 'posts_where', 'salt_sector_archive_nonblank_title', 10, 2 );
 
