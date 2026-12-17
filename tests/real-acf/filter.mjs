@@ -92,6 +92,7 @@ const load = async ( search = '' ) => {
 	await page.mouse.move( 0, 0 );
 	await page.goto( `http://salt.test/work/${ search }` );
 	await page.waitForLoadState( 'load' );
+	await page.mouse.move( 0, 0 );
 };
 const press = ( term ) => page.click( `${ BLOCK } .salt-filter__button[data-term="${ term }"]` );
 const settled = () => page.waitForFunction( () => 0 === document.getAnimations().filter( ( a ) => 'running' === a.playState || 'pending' === a.playState ).length, null, { timeout: 3000 } );
