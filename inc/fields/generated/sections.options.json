@@ -1,6 +1,8 @@
 {
   "sources": {
-    "services": {},
+    "services": {
+      "projects": true
+    },
     "case-studies": {},
     "testimonials": {},
     "posts": {},
@@ -8,7 +10,8 @@
     "faqs": {},
     "locations": {},
     "sectors": {
-      "pages": true
+      "pages": true,
+      "projects": true
     }
   },
   "sections": [

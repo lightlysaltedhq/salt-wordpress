@@ -366,7 +366,7 @@ function salt_adapter_seed_collections( array $collections, array $media ): arra
 					'post_content' => (string) ( $item['text'] ?? '' ),
 					'post_excerpt' => (string) ( $item['text'] ?? '' ),
 					'menu_order'   => $order,
-					'post_date'    => isset( $item['date'] ) ? gmdate( 'Y-m-d H:i:s', (int) strtotime( (string) $item['date'] ) ) : sprintf( '2026-01-01 00:%02d:00', 59 - min( 59, $order ) ),
+					'post_date'    => isset( $item['date'] ) ? gmdate( 'Y-m-d H:i:s', (int) strtotime( (string) $item['date'] ) ) : ( 'case-studies' === $collection ? gmdate( 'Y-m-d H:i:s', strtotime( '2026-12-31 UTC' ) - ( $order * 86400 ) ) : sprintf( '2026-01-01 00:%02d:00', 59 - min( 59, $order ) ) ),
 				)
 			);
 			if ( isset( $item['image'] ) && isset( $media[ (string) $item['image'] ] ) ) {
@@ -380,7 +380,7 @@ function salt_adapter_seed_collections( array $collections, array $media ): arra
 				// services point at records seeded later in the case, so they
 				// are linked once every collection is in; protected is the
 				// post's password.
-				if ( 'case-studies' === $collection && ( 'services' === $key || ( 'sector' === $key && isset( $sector_ids[ (string) $value ] ) ) ) ) {
+				if ( 'case-studies' === $collection && ( 'services' === $key || 'sectors' === $key || ( 'sector' === $key && isset( $sector_ids[ (string) $value ] ) ) ) ) {
 					$links[ $next ][ $key ] = $value;
 					continue;
 				}
@@ -440,8 +440,12 @@ function salt_adapter_seed_collections( array $collections, array $media ): arra
 		if ( isset( $link['sector'] ) ) {
 			$GLOBALS['salt_test_meta'][ $post_id ]['sectorRecord'] = (int) ( $ids['sectors'][ (string) $link['sector'] ] ?? 0 );
 		}
+		if ( isset( $link['sectors'] ) ) {
+			$GLOBALS['salt_test_meta'][ $post_id ]['sectors'] = array_values( array_filter( array_map( static fn( $id ): int => (int) ( $ids['sectors'][ (string) $id ] ?? 0 ), (array) $link['sectors'] ) ) );
+		}
 		if ( isset( $link['services'] ) ) {
 			$GLOBALS['salt_test_fields'][ (string) $post_id ]['services'] = array_values( array_filter( array_map( static fn( $id ): int => (int) ( $ids['services'][ (string) $id ] ?? 0 ), (array) $link['services'] ) ) );
+			$GLOBALS['salt_test_meta'][ $post_id ]['services']            = $GLOBALS['salt_test_fields'][ (string) $post_id ]['services'];
 		}
 	}
 	return $ids;
@@ -783,13 +787,18 @@ function salt_adapter_render_section( array $input, array $ids ): string {
 
 	if ( 'listing' === $section ) {
 		require_once SALT_ADAPTER_THEME . '/tests/shims/listing.php';
-		$route                                    = $input['route'] ?? null;
+		$route          = $input['route'] ?? null;
+		$listing_source = str_starts_with( (string) ( $route['pagination']['hrefs']['1'] ?? '' ), '/sectors/' ) ? 'sectors' : 'posts';
+		if ( 'sectors' === $listing_source ) {
+			$GLOBALS['salt_test_fields']['option']['module_sector']       = true;
+			$GLOBALS['salt_test_fields']['option']['module_sector_pages'] = true;
+		}
 		$GLOBALS['salt_test_schema']['is_home']   = null !== $route;
 		$GLOBALS['salt_test_query_vars']['paged'] = $route['pagination']['current'] ?? 1;
 		$GLOBALS['salt_test_page_links']          = $route['pagination']['hrefs'] ?? array();
-		$listing_ids                              = salt_adapter_seed_collections( array( 'posts' => $route['cards'] ?? array() ), $ids['media'] );
+		$listing_ids                              = salt_adapter_seed_collections( array( $listing_source => $route['cards'] ?? array() ), $ids['media'] );
 		$GLOBALS['wp_query']                      = (object) array(
-			'posts'         => array_map( 'get_post', array_values( $listing_ids['posts'] ?? array() ) ),
+			'posts'         => array_map( 'get_post', array_values( $listing_ids[ $listing_source ] ?? array() ) ),
 			'max_num_pages' => $route['pagination']['total'] ?? 1,
 		);
 	}

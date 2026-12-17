@@ -161,6 +161,11 @@
 		const asked = new URL(window.location.href).searchParams.get(PARAM) || '';
 		if (terms.includes(asked)) {
 			apply(asked);
+			block.querySelectorAll('.salt-showcase__meta').forEach((meta) => meta.getAnimations().forEach((animation) => {
+				if ('opacity' === animation.transitionProperty) {
+					animation.finish();
+				}
+			}));
 		}
 	};
 

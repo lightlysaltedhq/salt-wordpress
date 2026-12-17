@@ -322,8 +322,8 @@ function salt_view_collections( array $collections ): void {
 			);
 			$fields = array();
 			foreach ( $item as $name => $value ) {
-				// A case study's sector record and services are linked once every collection is in.
-				if ( 'case-studies' === $collection && ( 'services' === $name || ( 'sector' === $name && isset( $collections['sectors'] ) ) ) ) {
+				// Relationship targets exist only after every collection has been made.
+				if ( 'case-studies' === $collection && ( 'services' === $name || 'sectors' === $name || ( 'sector' === $name && isset( $collections['sectors'] ) ) ) ) {
 					$links[ (string) ( $item['id'] ?? '' ) ][ $name ] = $value;
 					continue;
 				}
@@ -350,6 +350,13 @@ function salt_view_collections( array $collections ): void {
 		$id = (int) ( $made['case-studies'][ $work ] ?? 0 );
 		if ( isset( $link['sector'] ) ) {
 			update_field( 'sectorRecord', (int) ( $made['sectors'][ (string) $link['sector'] ] ?? 0 ), $id );
+		}
+		if ( isset( $link['sectors'] ) ) {
+			update_field(
+				'field_salt_collection_case_studies_sectors',
+				array_values( array_filter( array_map( static fn( $sector ): int => (int) ( $made['sectors'][ (string) $sector ] ?? 0 ), (array) $link['sectors'] ) ) ),
+				$id
+			);
 		}
 		if ( isset( $link['services'] ) ) {
 			update_field( 'services', array_values( array_filter( array_map( static fn( $s ): int => (int) ( $made['services'][ (string) $s ] ?? 0 ), (array) $link['services'] ) ) ), $id );

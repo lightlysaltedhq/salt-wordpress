@@ -31,6 +31,18 @@ if ( ! function_exists( 'is_post_publicly_viewable' ) ) {
 	}
 }
 
+if ( ! function_exists( 'is_post_type_archive' ) ) {
+	/**
+	 * is_post_type_archive shim for the sector archive schema context.
+	 *
+	 * @param string $post_type Post type.
+	 * @return bool
+	 */
+	function is_post_type_archive( string $post_type = '' ): bool {
+		return 'sector' === $post_type && ! empty( $GLOBALS['salt_test_sector_archive'] );
+	}
+}
+
 final class SectorPagesTest extends SaltTestCase {
 
 	protected function setUp(): void {
@@ -40,6 +52,7 @@ final class SectorPagesTest extends SaltTestCase {
 		$GLOBALS['salt_test_post_types']     = array();
 		$GLOBALS['salt_test_cpts']           = array();
 		$GLOBALS['salt_test_viewable_types'] = array( 'sector' => true );
+		$GLOBALS['salt_test_sector_archive'] = false;
 	}
 
 	/**
@@ -93,7 +106,7 @@ final class SectorPagesTest extends SaltTestCase {
 		$this->assertTrue( $on['public'] );
 		$this->assertTrue( $on['publicly_queryable'] );
 		$this->assertSame( 'sectors', $on['rewrite']['slug'] );
-		$this->assertFalse( $on['has_archive'], 'The contract gives sectors no index page.' );
+		$this->assertTrue( $on['has_archive'], 'Public sectors have their archive at /sectors/.' );
 		$this->assertTrue( $on['exclude_from_search'] );
 		foreach ( array( 'excerpt', 'editor', 'thumbnail' ) as $support ) {
 			$this->assertContains( $support, $on['supports'], "The {$support} holds a sector field." );
@@ -229,9 +242,49 @@ final class SectorPagesTest extends SaltTestCase {
 		$this->assertSame( '', salt_case_study_sector_href( 40 ), 'A free-text sector is never a link.' );
 	}
 
+	public function test_sector_relationships_keep_the_legacy_record_until_the_new_field_is_set(): void {
+		$this->sectors( true, true );
+		$this->seed_posts(
+			array(
+				array(
+					'ID'         => 80,
+					'post_type'  => 'sector',
+					'post_title' => 'Education',
+				),
+				array(
+					'ID'         => 81,
+					'post_type'  => 'sector',
+					'post_title' => 'Community',
+				),
+				array(
+					'ID'         => 40,
+					'post_type'  => 'work',
+					'post_title' => 'Project one',
+				),
+				array(
+					'ID'         => 41,
+					'post_type'  => 'work',
+					'post_title' => 'Project two',
+				),
+			)
+		);
+		$GLOBALS['salt_test_meta'][40]['sectorRecord'] = 80;
+		$GLOBALS['salt_test_meta'][41]['sectors']      = array( 80, 81 );
+
+		$this->assertSame( array( 80 ), array_map( static fn( WP_Post $post ): int => (int) $post->ID, salt_case_study_sectors( 40 ) ) );
+		$this->assertSame( array( 80, 81 ), array_map( static fn( WP_Post $post ): int => (int) $post->ID, salt_case_study_sectors( 41 ) ) );
+		$this->assertSame( array( 41, 40 ), array_map( static fn( WP_Post $post ): int => (int) $post->ID, salt_sector_case_studies( 80 ) ) );
+		$this->assertSame( array( 41 ), array_map( static fn( WP_Post $post ): int => (int) $post->ID, salt_sector_case_studies( 81 ) ) );
+	}
+
 	public function test_a_sector_lists_its_published_unprotected_case_studies_newest_first(): void {
 		$this->seed_posts(
 			array(
+				array(
+					'ID'         => 80,
+					'post_type'  => 'sector',
+					'post_title' => 'Education',
+				),
 				array(
 					'ID'         => 91,
 					'post_type'  => 'work',
@@ -270,6 +323,16 @@ final class SectorPagesTest extends SaltTestCase {
 
 		$this->assertSame( array( 'Newer', 'Older' ), array_column( salt_sector_case_studies( 80 ), 'post_title' ) );
 		$this->assertSame( array(), salt_sector_case_studies( 0 ) );
+	}
+
+	public function test_an_empty_sector_archive_is_a_web_page_not_a_collection_page(): void {
+		global $wp_query;
+		$GLOBALS['salt_test_sector_archive'] = true;
+		$wp_query                            = (object) array( 'post_count' => 0 );
+
+		$this->assertFalse( salt_sector_schema_context( array( 'is_archive' => true ) )['is_archive'] );
+
+		$GLOBALS['salt_test_sector_archive'] = false;
 	}
 
 	public function test_a_sector_body_is_held_to_the_intro_list_on_save(): void {

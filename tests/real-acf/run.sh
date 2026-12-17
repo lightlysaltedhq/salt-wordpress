@@ -371,6 +371,12 @@ elif [ "$LIMITS" = 0 ]; then
 fi
 fi
 
+# This switches sectors on and creates public projects, so it must run after
+# every fixture and browser phase whose baseline assumes the default state.
+if [ "$CONFORMANCE" = 0 ] && [ "$LIMITS" = 0 ] && [ "$INPUT_VARS" = 0 ]; then
+phase "sector relationship: two-way saves and fresh public routes" "$PHP" "$HERE/php/sector-relationships.php"
+fi
+
 echo | tee -a "$OUT"
 echo "Summary (PHP $PHP_VERSION, ACF Pro $ACF_HEADER_VERSION, WordPress $(sed -n "s/^\$wp_version = '\(.*\)';/\1/p" "$WP/wp-includes/version.php"))" | tee -a "$OUT"
 for p in "${PHASES[@]}"; do echo "  $p" | tee -a "$OUT"; done

@@ -79,7 +79,7 @@ function salt_register_modules_options(): void {
 				'type'              => 'true_false',
 				'ui'                => 1,
 				'default_value'     => 0,
-				'instructions'      => __( 'Off by default. On: each sector has its own page with a summary, introduction and picture, sections can list sectors, and a case study\'s sector links to its page. Off: a sector is a name only. Switching never changes a stored sector.', 'salt' ),
+				'instructions'      => __( 'Off by default. On: each sector has an archive and page with a summary, introduction, picture and sections. Case studies can belong to several sectors. Switching this off returns every sector route as not found but keeps every stored relationship.', 'salt' ),
 				'conditional_logic' => array(
 					array(
 						array(

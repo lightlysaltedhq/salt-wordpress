@@ -5,8 +5,8 @@
  * list (salt-contract 3.2.0 markup/collection-showcase.json and
  * markup/case-study.json, ID-4468). Logic only: nothing here draws markup.
  *
- * A case study's terms are its sector record (sectorRecord, while the
- * sector module is on) or the services it delivered (services), each only
+ * A case study's terms are its sector records (sectors, falling back to the
+ * existing sectorRecord) or the services it delivered (services), each only
  * when published, in that collection's stored order.
  *
  * @package Salt
@@ -51,7 +51,7 @@ function salt_case_study_terms( WP_Post $work, string $kind ): array {
 		if ( ! salt_module_enabled( 'sector' ) ) {
 			return array();
 		}
-		$ids  = array( (int) get_post_meta( $work->ID, 'sectorRecord', true ) );
+		$ids  = array_map( static fn( WP_Post $sector ): int => (int) $sector->ID, salt_case_study_sectors( (int) $work->ID ) );
 		$type = 'sector';
 	} elseif ( 'services' === $kind ) {
 		$ids  = get_field( 'services', $work->ID );
@@ -79,6 +79,67 @@ function salt_case_study_terms( WP_Post $work, string $kind ): array {
 		);
 	}
 	return salt_case_study_terms_sorted( $terms );
+}
+
+/**
+ * Published relationship posts in their stored order.
+ *
+ * @param mixed  $ids Stored relationship value.
+ * @param string $post_type Expected post type.
+ * @return WP_Post[]
+ */
+function salt_related_posts( $ids, string $post_type ): array {
+	$posts = array();
+	$seen  = array();
+	foreach ( is_array( $ids ) ? $ids : array() as $id ) {
+		$post = get_post( $id instanceof WP_Post ? $id->ID : (int) $id );
+		if ( $post instanceof WP_Post && $post_type === $post->post_type && 'publish' === $post->post_status && '' === (string) ( $post->post_password ?? '' ) && '' !== trim( (string) $post->post_title ) && ! isset( $seen[ $post->ID ] ) ) {
+			$posts[]           = $post;
+			$seen[ $post->ID ] = true;
+		}
+	}
+	return $posts;
+}
+
+/**
+ * A case study's sectors in editorial order. Existing sites keep their one
+ * sectorRecord until the relationship has been saved for the first time.
+ *
+ * @param int $work_id Case study ID.
+ * @return WP_Post[]
+ */
+function salt_case_study_sectors( int $work_id ): array {
+	$values = get_post_meta( $work_id, 'sectors', false );
+	$ids    = get_post_meta( $work_id, 'sectors', true );
+	if ( array() === $values ) {
+		$ids = array_filter( array( (int) get_post_meta( $work_id, 'sectorRecord', true ) ) );
+	}
+	return salt_related_posts( $ids, 'sector' );
+}
+
+/**
+ * A service's case studies, newest first.
+ *
+ * @param int $service_id Service ID.
+ * @return WP_Post[]
+ */
+function salt_service_case_studies( int $service_id ): array {
+	$posts = salt_related_posts( get_post_meta( $service_id, 'caseStudies', true ), 'work' );
+	usort(
+		$posts,
+		static fn( WP_Post $a, WP_Post $b ): int => array( $b->post_date, (int) $b->ID ) <=> array( $a->post_date, (int) $a->ID )
+	);
+	return $posts;
+}
+
+/**
+ * A case study's services in editor order.
+ *
+ * @param int $work_id Case study ID.
+ * @return WP_Post[]
+ */
+function salt_case_study_services( int $work_id ): array {
+	return salt_related_posts( get_post_meta( $work_id, 'services', true ), 'service' );
 }
 
 /**
@@ -132,7 +193,7 @@ function salt_collection_borrowed_image( WP_Post $item, string $source, array $c
 function salt_sector_project_count( WP_Post $sector, array $case_studies ): int {
 	$count = 0;
 	foreach ( $case_studies as $work ) {
-		if ( (int) get_post_meta( $work->ID, 'sectorRecord', true ) === (int) $sector->ID ) {
+		if ( in_array( (int) $sector->ID, array_map( static fn( WP_Post $item ): int => (int) $item->ID, salt_case_study_sectors( (int) $work->ID ) ), true ) ) {
 			++$count;
 		}
 	}

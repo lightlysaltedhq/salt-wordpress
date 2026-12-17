@@ -239,7 +239,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: real-acf-report-php${{ matrix.php }}
-          path: real-acf-report.txt
+          path: |
+            real-acf-report.txt
+            tests/contract-adapter/baseline/conformance.json
+            tests/contract-adapter/baseline/conformance.md
           if-no-files-found: ignore
 
   release-tag:

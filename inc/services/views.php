@@ -71,6 +71,7 @@ function salt_view_label_defaults( string $view ): array {
 				'benefits'        => __( 'What you get', 'salt' ),
 				'price'           => __( 'From', 'salt' ),
 				'relatedServices' => __( 'Related services', 'salt' ),
+				'caseStudies'     => __( 'Projects like yours', 'salt' ),
 			);
 		case 'case-study':
 			return array(

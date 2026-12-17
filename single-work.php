@@ -72,8 +72,8 @@ while ( have_posts() ) {
 		}
 	}
 
-	$salt_sector      = salt_case_study_name( $salt_work_id, 'sector' );
-	$salt_sector_href = salt_case_study_sector_href( $salt_work_id );
+	$salt_sectors     = salt_module_enabled( 'sector' ) ? salt_case_study_sectors( $salt_work_id ) : array();
+	$salt_sector_name = salt_case_study_name( $salt_work_id, 'sector' );
 
 	// The hero: the featured image, the story's first part and the view's one
 	// priority image, in either header variant.
@@ -170,8 +170,15 @@ while ( have_posts() ) {
 	if ( '' !== $salt_client ) {
 		$salt_rows[] = $salt_row( 'client', (string) $salt_labels['client'], $salt_dd( esc_html( $salt_client ) ) );
 	}
-	if ( '' !== $salt_sector ) {
-		$salt_rows[] = $salt_row( 'sector', (string) $salt_labels['sector'], $salt_dd( '' !== $salt_sector_href ? '<a class="salt-case-study-view__sector-link" href="' . esc_url( salt_contract_url( $salt_sector_href ) ) . '">' . esc_html( $salt_sector ) . '</a>' : esc_html( $salt_sector ) ) );
+	$salt_sector_values = '';
+	foreach ( $salt_sectors as $salt_sector ) {
+		$salt_sector_href    = salt_sector_pages_enabled() && is_post_publicly_viewable( $salt_sector ) ? (string) get_permalink( $salt_sector ) : '';
+		$salt_sector_values .= $salt_dd( '' !== $salt_sector_href ? '<a class="salt-case-study-view__sector-link" href="' . esc_url( salt_contract_url( $salt_sector_href ) ) . '">' . esc_html( salt_view_title( $salt_sector ) ) . '</a>' : esc_html( salt_view_title( $salt_sector ) ) );
+	}
+	if ( '' !== $salt_sector_values ) {
+		$salt_rows[] = $salt_row( 'sector', (string) $salt_labels['sector'], $salt_sector_values );
+	} elseif ( '' !== $salt_sector_name ) {
+		$salt_rows[] = $salt_row( 'sector', (string) $salt_labels['sector'], $salt_dd( esc_html( $salt_sector_name ) ) );
 	}
 	$salt_services = '';
 	foreach ( (array) get_field( 'services', $salt_work_id ) as $salt_service_id ) {

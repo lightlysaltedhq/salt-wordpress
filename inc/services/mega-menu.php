@@ -180,9 +180,10 @@ function salt_mega_case_study_pictures( bool $reset = false ): array {
 				$map['service'][ $service ] = $image;
 			}
 		}
-		$sector = (int) get_post_meta( $study->ID, 'sectorRecord', true );
-		if ( $sector > 0 && ! isset( $map['sector'][ $sector ] ) ) {
-			$map['sector'][ $sector ] = $image;
+		foreach ( salt_case_study_sectors( (int) $study->ID ) as $sector ) {
+			if ( ! isset( $map['sector'][ $sector->ID ] ) ) {
+				$map['sector'][ $sector->ID ] = $image;
+			}
 		}
 	}
 	return $map;

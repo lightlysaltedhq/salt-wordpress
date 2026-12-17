@@ -347,11 +347,13 @@ final class MegaMenuTest extends SaltTestCase {
 					'ID'            => 410,
 					'post_type'     => 'sector',
 					'post_password' => '',
+					'post_title'    => 'Housing',
 				),
 				array(
 					'ID'                => 510,
 					'post_type'         => 'work',
 					'post_password'     => '',
+					'post_title'        => 'Housing project',
 					'salt_thumbnail_id' => 610,
 				),
 			)

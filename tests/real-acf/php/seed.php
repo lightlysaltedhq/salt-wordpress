@@ -426,6 +426,20 @@ function salt_harness_seed_case_study( array $input ): int {
 	if ( isset( $doc['services'] ) ) {
 		update_field( 'services', array_map( static fn( array $item ): int => salt_harness_single_service( $item, $media ), $doc['services'] ), $work );
 	}
+	if ( isset( $doc['sectors'] ) ) {
+		salt_harness_sector_pages_on();
+		$sectors = array();
+		foreach ( (array) $doc['sectors'] as $item ) {
+			$sectors[] = salt_harness_sector(
+				array(
+					'title' => (string) $item['title'],
+					'href'  => (string) $item['href'],
+				),
+				$media
+			);
+		}
+		update_field( 'field_salt_collection_case_studies_sectors', $sectors, $work );
+	}
 	// A linked sector (case-study/sector-linked): the site has sector pages on, and the
 	// case study points at a published sector whose page is the case's sectorHref.
 	if ( isset( $doc['sector'], $doc['sectorHref'] ) ) {
@@ -437,7 +451,7 @@ function salt_harness_seed_case_study( array $input ): int {
 			),
 			$media
 		);
-		update_post_meta( $work, 'sectorRecord', (string) $sector );
+		update_field( 'field_salt_collection_case_studies_sectors', array( $sector ), $work );
 	}
 	return $work;
 }
@@ -510,7 +524,7 @@ function salt_harness_seed_sector( array $input ): int {
 		if ( isset( $card['meta'] ) ) {
 			update_field( 'client', (string) $card['meta'], $work );
 		}
-		update_post_meta( $work, 'sectorRecord', (string) $sector );
+		update_field( 'field_salt_collection_case_studies_sectors', array( $sector ), $work );
 	}
 	return $sector;
 }
