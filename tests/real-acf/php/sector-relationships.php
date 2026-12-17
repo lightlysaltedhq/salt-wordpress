@@ -9,9 +9,18 @@
  */
 
 require __DIR__ . '/wp.php';
-require __DIR__ . '/seed.php';
 
-salt_harness_sector_pages_on();
+if ( '--verify' !== ( $argv[1] ?? '' ) ) {
+	require __DIR__ . '/seed.php';
+	salt_harness_sector_pages_on();
+	// The next PHP process registers the sector field groups after the switch.
+	do_action( 'shutdown' );
+	$command = escapeshellarg( (string) getenv( 'SALT_HARNESS_PHP_BIN' ) ) . ' ' . escapeshellarg( __FILE__ ) . ' --verify';
+	passthru( $command, $status ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.system_calls_passthru -- The harness's isolated second boot.
+	exit( $status );
+}
+
+require __DIR__ . '/seed.php';
 
 $sector_a = salt_harness_sector(
 	array(

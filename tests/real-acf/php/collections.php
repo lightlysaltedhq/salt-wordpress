@@ -112,8 +112,9 @@ function salt_harness_collection_value( array $field ) {
 				// The generic topic fixture belongs to posts, so a by-category row remains valid.
 				return 'posts';
 			}
-			$keys = array_keys( (array) ( $field['choices'] ?? array() ) );
-			return (string) ( $keys[ count( $keys ) > 1 ? 1 : 0 ] ?? '' );
+			$keys  = array_keys( (array) ( $field['choices'] ?? array() ) );
+			$value = (string) ( $keys[ count( $keys ) > 1 ? 1 : 0 ] ?? '' );
+			return ! empty( $field['multiple'] ) ? array( $value ) : $value;
 		case 'true_false':
 			return true;
 		case 'image':

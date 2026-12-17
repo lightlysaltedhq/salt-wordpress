@@ -322,7 +322,6 @@ done
 
 if [ "$LIMITS" = 0 ] && [ "$INPUT_VARS" = 0 ]; then
 phase "single templates over HTTP (the contract's service, case-study and post fixtures)" "$PHP" "$HERE/php/singles.php"
-phase "sector relationship: two-way saves and fresh public routes" "$PHP" "$HERE/php/sector-relationships.php"
 phase "tabs and listing with real ACF rows and paged routes" "$PHP" "$HERE/php/sections.php"
 if [ "$BROWSER" = 1 ]; then
 	phase "tabs keyboard behaviour and listing rendering in Chromium (no script)" node "$HERE/sections.mjs"
@@ -370,6 +369,12 @@ if [ "$BROWSER" = 1 ] && [ "$LIMITS" = 0 ]; then
 elif [ "$LIMITS" = 0 ]; then
 	PHASES+=("SKIP  input truncation in a real browser (--no-browser)")
 fi
+fi
+
+# This switches sectors on and creates public projects, so it must run after
+# every fixture and browser phase whose baseline assumes the default state.
+if [ "$LIMITS" = 0 ] && [ "$INPUT_VARS" = 0 ]; then
+phase "sector relationship: two-way saves and fresh public routes" "$PHP" "$HERE/php/sector-relationships.php"
 fi
 
 echo | tee -a "$OUT"
