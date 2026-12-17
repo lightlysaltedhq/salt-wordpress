@@ -1,4 +1,4 @@
-# Salt conformance: wordpress 6.4.0 against @lightlysaltedhq/salt-contract 3.3.0
+# Salt conformance: wordpress 6.4.1 against @lightlysaltedhq/salt-contract 3.4.0
 
 **Pass.** 16 section(s) pass, 0 fail, 0 incomplete, 1 not shipped. Chrome, views and page: 10 pass, 0 fail, 0 not shipped. Adapter: command `php tests/contract-adapter/adapter.php`.
 
@@ -37,7 +37,7 @@
 
 ## Stylesheet pin
 
-Pass: `assets/dist/salt.0ba824e8e9/salt.css` against this contract's `styles/salt.css` (3.3.0): identical.
+Pass: `assets/dist/salt.282a2a6baa/salt.css` against this contract's `styles/salt.css` (3.4.0): identical.
 
 ## Field parity
 
