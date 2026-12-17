@@ -31,6 +31,18 @@ if ( ! function_exists( 'is_post_publicly_viewable' ) ) {
 	}
 }
 
+if ( ! function_exists( 'is_post_type_archive' ) ) {
+	/**
+	 * is_post_type_archive shim for the sector archive schema context.
+	 *
+	 * @param string $post_type Post type.
+	 * @return bool
+	 */
+	function is_post_type_archive( string $post_type = '' ): bool {
+		return 'sector' === $post_type && ! empty( $GLOBALS['salt_test_sector_archive'] );
+	}
+}
+
 final class SectorPagesTest extends SaltTestCase {
 
 	protected function setUp(): void {
@@ -40,6 +52,7 @@ final class SectorPagesTest extends SaltTestCase {
 		$GLOBALS['salt_test_post_types']     = array();
 		$GLOBALS['salt_test_cpts']           = array();
 		$GLOBALS['salt_test_viewable_types'] = array( 'sector' => true );
+		$GLOBALS['salt_test_sector_archive'] = false;
 	}
 
 	/**
@@ -310,6 +323,16 @@ final class SectorPagesTest extends SaltTestCase {
 
 		$this->assertSame( array( 'Newer', 'Older' ), array_column( salt_sector_case_studies( 80 ), 'post_title' ) );
 		$this->assertSame( array(), salt_sector_case_studies( 0 ) );
+	}
+
+	public function test_an_empty_sector_archive_is_a_web_page_not_a_collection_page(): void {
+		global $wp_query;
+		$GLOBALS['salt_test_sector_archive'] = true;
+		$wp_query                            = (object) array( 'post_count' => 0 );
+
+		$this->assertFalse( salt_sector_schema_context( array( 'is_archive' => true ) )['is_archive'] );
+
+		$GLOBALS['salt_test_sector_archive'] = false;
 	}
 
 	public function test_a_sector_body_is_held_to_the_intro_list_on_save(): void {

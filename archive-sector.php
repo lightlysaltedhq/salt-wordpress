@@ -63,7 +63,8 @@ echo salt_sector_view_part(
 		'posts' => $salt_posts,
 	)
 );
-salt_sector_schema_items( (string) get_pagenum_link( max( 1, (int) get_query_var( 'paged' ) ) ), $salt_title, $salt_posts );
+$salt_schema_context = salt_schema_wp_context();
+salt_sector_schema_items( (string) $salt_schema_context['page_url'], $salt_title, $salt_posts );
 
 the_posts_pagination( array( 'screen_reader_text' => __( 'Pagination', 'salt' ) ) );
 

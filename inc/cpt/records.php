@@ -287,6 +287,12 @@ function salt_sector_schema_context( array $context ): array {
 	if ( is_singular( 'sector' ) && array() !== salt_sector_case_studies( (int) get_queried_object_id() ) ) {
 		$context['is_archive'] = true;
 	}
+	if ( function_exists( 'is_post_type_archive' ) && is_post_type_archive( 'sector' ) ) {
+		global $wp_query;
+		if ( ! is_object( $wp_query ) || 0 === (int) ( $wp_query->post_count ?? 0 ) ) {
+			$context['is_archive'] = false;
+		}
+	}
 	return $context;
 }
 add_filter( 'salt_schema_context', 'salt_sector_schema_context', 20 );
