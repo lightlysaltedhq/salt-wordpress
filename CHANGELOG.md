@@ -11,6 +11,15 @@ markup granularity (cross-reference your site's override manifest).
 
 ## [Unreleased]
 
+## [6.4.1] — 2026-12-17
+
+PATCH. Conforms to `@lightlysaltedhq/salt-contract` 3.4.0.
+
+### Changed
+
+- The shared desktop row mega-menu spacing now applies by default. Its preview
+  image follows the responsive 14–17.5rem width.
+
 ## [6.4.0] — 2026-12-17
 
 MINOR. Conforms to `@lightlysaltedhq/salt-contract` 3.3.0.

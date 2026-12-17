@@ -107,7 +107,7 @@ const addPreview = (item) => {
 	const img = document.createElement('img');
 	img.alt = '';
 	img.decoding = 'async';
-	img.setAttribute('sizes', '20rem');
+	img.setAttribute('sizes', 'clamp(14rem, 40vw - 16rem, 17.5rem)');
 	const caption = document.createElement('span');
 	caption.className = 'salt-nav__preview-caption';
 	preview.append(img, caption);

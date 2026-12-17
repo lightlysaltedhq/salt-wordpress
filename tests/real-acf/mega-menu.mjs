@@ -16,7 +16,7 @@
 //    the item closes it; crossing the 48rem breakpoint closes it;
 //  - the cards panel's --salt-mega-inline-start, written as it opens and
 //    removed as it closes; the rows panel's preview, appended once, at sizes
-//    20rem, following the link hovered or focused;
+//    14–17.5rem, following the link hovered or focused;
 //  - the drawer's copy: its own ids and references, no preview, row tiles;
 //  - reduced motion: no picture zoom on hover.
 /* global document, getComputedStyle, PointerEvent */
@@ -141,8 +141,19 @@ const preview = await page.$eval( SECTORS, ( node ) => {
 		count: node.querySelectorAll( '.salt-nav__preview' ).length,
 	};
 } );
-result( preview?.hidden === 'true' && preview.sizes === '20rem' && preview.alt === '' && preview.lazy === null && preview.count === 1, 'a rows panel appends one preview, aria-hidden, alt empty, not lazy, sizes 20rem', JSON.stringify( preview ) );
+result( preview?.hidden === 'true' && preview.sizes === 'clamp(14rem, 40vw - 16rem, 17.5rem)' && preview.alt === '' && preview.lazy === null && preview.count === 1, 'a rows panel appends one preview, aria-hidden, alt empty, not lazy, with the responsive preview size', JSON.stringify( preview ) );
 result( preview?.caption === 'Hotels' && preview.src.includes( '/three-' ), 'the preview starts with the first link that has a picture', JSON.stringify( preview ) );
+const rowLayout = await page.$eval( SECTORS, ( node ) => {
+	const links = node.querySelectorAll( '.salt-nav__submenu > .salt-nav__subitem' );
+	const first = links[ 0 ].getBoundingClientRect();
+	const third = links[ 2 ].getBoundingClientRect();
+	return {
+		verticalGap: third.top - first.bottom,
+		previewWidth: node.querySelector( '.salt-nav__preview' ).getBoundingClientRect().width,
+	};
+} );
+result( Math.abs( rowLayout.verticalGap - 24 ) <= 2, 'desktop rows keep a 1.5rem vertical gap within 2px', JSON.stringify( rowLayout ) );
+result( Math.abs( rowLayout.previewWidth - 256 ) <= 2, 'the preview is 16rem at a 1280px viewport', JSON.stringify( rowLayout ) );
 const offices = await page.locator( `${ SECTORS } .salt-nav__sublink` ).nth( 2 ).boundingBox();
 await page.mouse.move( offices.x + 5, offices.y + 5 );
 result( 'Offices' === await page.$eval( `${ SECTORS } .salt-nav__preview-caption`, ( node ) => node.textContent ), 'the preview follows the link a mouse hovers' );
