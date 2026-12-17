@@ -10,7 +10,7 @@
  * Sectors alone may have pages (the owner's ruling of 15/12/2026 on
  * sectors, salt-contract 3.2.0): with sector pages on
  * (salt_sector_pages_enabled()) the sector post type is public, with an
- * address at /sectors/<slug>/ and no archive, and keeps its summary,
+ * address at /sectors/<slug>/ and an archive at /sectors/, and keeps its summary,
  * introduction and featured image in WordPress's excerpt, body and
  * thumbnail. single-sector.php draws the page. Clients stay name-only.
  *
@@ -108,8 +108,8 @@ function salt_register_cpt_records(): void {
 
 /**
  * The sector post type with sector pages on: public and queryable at its
- * own address (/sectors/<slug>/, SC-003), with no archive (the contract
- * gives sectors no index page) and still out of search and REST, as the
+ * own address (/sectors/<slug>/, SC-003), with an archive at /sectors/, and
+ * still out of search and REST, as the
  * other collections are. The summary is the excerpt, the introduction the
  * body and the picture the featured image (contract/collections/sectors.json).
  * Pages of their own get a menu item of their own (the owner's direction of
@@ -131,6 +131,7 @@ function salt_sector_page_args( array $args ): array {
 		array(
 			'public'             => true,
 			'publicly_queryable' => true,
+			'has_archive'        => true,
 			'show_in_menu'       => true,
 			'menu_position'      => 23, // Directly below Work (22).
 			'menu_icon'          => 'dashicons-building',
@@ -144,6 +145,38 @@ function salt_sector_page_args( array $args ): array {
 	);
 }
 add_action( 'init', 'salt_register_cpt_records' );
+
+/**
+ * Keep hidden sector records out of the archive before WordPress counts and
+ * paginates it. Its 404 behaviour then follows the real visible result set.
+ *
+ * @param WP_Query $query Main query.
+ * @return void
+ */
+function salt_prepare_sector_archive_query( WP_Query $query ): void {
+	if ( is_admin() || ! $query->is_main_query() || ! $query->is_post_type_archive( 'sector' ) ) {
+		return;
+	}
+	$query->set( 'has_password', false );
+	$query->set( 'salt_sector_archive', true );
+}
+add_action( 'pre_get_posts', 'salt_prepare_sector_archive_query' );
+
+/**
+ * Exclude blank sector titles from the public index before paging.
+ *
+ * @param string   $where SQL WHERE clause.
+ * @param WP_Query $query Query being prepared.
+ * @return string
+ */
+function salt_sector_archive_nonblank_title( string $where, WP_Query $query ): string {
+	global $wpdb;
+	if ( ! $query->get( 'salt_sector_archive' ) ) {
+		return $where;
+	}
+	return $where . " AND {$wpdb->posts}.post_title <> ''";
+}
+add_filter( 'posts_where', 'salt_sector_archive_nonblank_title', 10, 2 );
 
 /**
  * The name of the record a case study points at, when it resolves.
@@ -190,10 +223,11 @@ function salt_case_study_name( int $work_id, string $module ): string {
  * @return string
  */
 function salt_case_study_sector_href( int $work_id ): string {
-	if ( ! salt_sector_pages_enabled() || '' === salt_case_study_record_name( $work_id, 'sector' ) ) {
+	$sectors = salt_case_study_sectors( $work_id );
+	if ( ! salt_sector_pages_enabled() || array() === $sectors ) {
 		return '';
 	}
-	$sector = get_post( (int) get_post_meta( $work_id, 'sectorRecord', true ) );
+	$sector = $sectors[0];
 
 	return $sector instanceof WP_Post && is_post_publicly_viewable( $sector ) ? (string) get_permalink( $sector->ID ) : '';
 }
@@ -208,29 +242,95 @@ function salt_case_study_sector_href( int $work_id ): string {
  * @return WP_Post[]
  */
 function salt_sector_case_studies( int $sector_id ): array {
-	if ( $sector_id <= 0 ) {
-		return array();
-	}
-	$posts = get_posts(
-		array(
-			'post_type'    => 'work',
-			'post_status'  => 'publish',
-			'has_password' => false,
-			'orderby'      => salt_query_default_args( 'work' )['orderby'],
-			'order'        => salt_query_default_args( 'work' )['order'],
-			'numberposts'  => -1,
-			'meta_key'     => salt_record_fields()['sector']['record'], // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- The relationship is stored as post meta.
-			'meta_value'   => (string) $sector_id, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- As above.
-		)
-	);
-
-	// The query narrows; this is the rule, so a stored value of another shape never counts.
 	return array_values(
 		array_filter(
-			$posts,
-			static fn( WP_Post $post ): bool => '' === (string) ( $post->post_password ?? '' ) && (int) get_post_meta( $post->ID, salt_record_fields()['sector']['record'], true ) === $sector_id
+			salt_case_studies_in_order(),
+			static fn( WP_Post $post ): bool => in_array( $sector_id, array_map( static fn( WP_Post $sector ): int => (int) $sector->ID, salt_case_study_sectors( (int) $post->ID ) ), true )
 		)
 	);
+}
+
+/**
+ * Show a legacy sector record in the new relationship only while the new
+ * field has never been stored. A save makes the one-off migration explicit,
+ * while a deliberate empty relationship remains empty.
+ *
+ * @param mixed            $value Stored relationship IDs.
+ * @param int|string       $post_id Post being edited.
+ * @param array<string,mixed> $field ACF field definition.
+ * @return mixed
+ */
+function salt_load_legacy_case_study_sector( $value, $post_id ) {
+	if ( ! is_numeric( $post_id ) || array() !== get_post_meta( (int) $post_id, 'sectors', false ) ) {
+		return $value;
+	}
+	$legacy = (int) get_post_meta( (int) $post_id, 'sectorRecord', true );
+	$sector = $legacy > 0 ? get_post( $legacy ) : null;
+	return $sector instanceof WP_Post && 'sector' === $sector->post_type && 'publish' === $sector->post_status ? array( $legacy ) : $value;
+}
+add_filter( 'acf/load_value/key=field_salt_collection_case_studies_sectors', 'salt_load_legacy_case_study_sector', 10, 2 );
+
+/**
+ * Give the schema builder an ItemList only when a sector page has projects.
+ *
+ * @param array<string,mixed> $context Schema context.
+ * @return array<string,mixed>
+ */
+function salt_sector_schema_context( array $context ): array {
+	if ( is_singular( 'sector' ) && array() !== salt_sector_case_studies( (int) get_queried_object_id() ) ) {
+		$context['is_archive'] = true;
+	}
+	return $context;
+}
+add_filter( 'salt_schema_context', 'salt_sector_schema_context', 20 );
+
+/**
+ * Queue the ItemList for the cards a sector page or archive actually draws.
+ *
+ * @param string   $url Page URL.
+ * @param string   $name List name.
+ * @param WP_Post[] $posts Visible posts.
+ * @return void
+ */
+function salt_sector_schema_items( string $url, string $name, array $posts ): void {
+	if ( array() === $posts || ! function_exists( 'salt_schema_add' ) ) {
+		return;
+	}
+	$items = array();
+	foreach ( $posts as $post ) {
+		$items[] = array(
+			'@type'    => 'ListItem',
+			'position' => count( $items ) + 1,
+			'url'      => (string) get_permalink( $post ),
+			'name'     => salt_view_title( $post ),
+		);
+	}
+	salt_schema_add(
+		array(
+			'@type'            => 'ItemList',
+			'@id'              => $url . '#itemlist',
+			'name'             => $name,
+			'mainEntityOfPage' => array( '@id' => $url . '#webpage' ),
+			'itemListElement'  => $items,
+		)
+	);
+}
+
+/**
+ * A replaceable sector view fragment. Child themes may replace only a view
+ * fragment while keeping the parent's query, schema and section behaviour.
+ *
+ * The filter receives `$default`, a part name (`open`, `header`, `intro`,
+ * `media`, `cards`, `close`, `archive-header` or `archive-cards`), and an
+ * argument array.
+ *
+ * @param string              $part View fragment name.
+ * @param string              $fallback Parent fragment HTML.
+ * @param array<string,mixed> $args Fragment data.
+ * @return string
+ */
+function salt_sector_view_part( string $part, string $fallback, array $args ): string {
+	return (string) apply_filters( 'salt_sector_view_part', $fallback, $part, $args );
 }
 
 /**

@@ -11,6 +11,25 @@ markup granularity (cross-reference your site's override manifest).
 
 ## [Unreleased]
 
+## [6.4.0] — 2026-12-17
+
+MINOR. Conforms to `@lightlysaltedhq/salt-contract` 3.3.0.
+
+### Added
+
+- Public sector archives at `/sectors/`, paged from the visible sectors only,
+  and reciprocal case-study and sector relationships. Existing single sector
+  records remain available until an editor saves the new relationship.
+- Reciprocal service and case-study relationships. Service pages can list
+  their linked projects, and services can carry the shared section builder.
+- Replaceable sector view fragments for child themes. They keep the parent
+  query, schema and section logic while supplying their own presentation.
+
+### Changed
+
+- The sector switch warns that disabling public pages returns their routes as
+  not found while retaining stored relationships.
+
 ## [6.3.0] — 2026-12-16
 
 MINOR per RELEASE-POLICY: mega menus, sector pages, the case-study filter and card styles, related

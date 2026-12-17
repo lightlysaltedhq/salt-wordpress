@@ -6,11 +6,9 @@
  * type has no public address, so WordPress never reaches this template).
  *
  * The article with its header (the title as the document's h1, the
- * summary), the introduction, the featured image as the view's one
- * priority image, then every published case study whose sectorRecord is
- * this sector as cards named by sector__case-studies-heading
- * (salt_sector_case_studies(); their number is the sector's project count,
- * derived here and never stored).
+ * summary), its page sections, the introduction, the featured image as the
+ * view's one priority image, then every published linked case study as cards
+ * named by sector__case-studies-heading.
  *
  * A password-protected sector, until the visitor has given its password,
  * draws its title and WordPress's password form in place of the rest.
@@ -49,30 +47,60 @@ while ( have_posts() ) {
 	$salt_intro   = salt_service_intro_html( (string) get_post_field( 'post_content', $salt_sector_id, 'raw' ) );
 	$salt_image   = salt_image_contract( (int) get_post_thumbnail_id( $salt_sector_id ), salt_image_slot_sizes( 'story' ) );
 
-	$salt_cards = array();
-	foreach ( salt_sector_case_studies( $salt_sector_id ) as $salt_case_study ) {
+	$salt_case_studies = salt_sector_case_studies( $salt_sector_id );
+	$salt_cards        = array();
+	foreach ( $salt_case_studies as $salt_case_study ) {
 		$salt_card = salt_contract_view_card( $salt_case_study, 'case-studies', salt_image_slot_sizes( 'related-card' ) );
 		if ( null !== $salt_card ) {
 			$salt_cards[] = $salt_card;
 		}
 	}
 
-	echo '<article class="salt-sector">';
-	echo '<header class="salt-sector__header">';
-	salt_the_document_h1( salt_view_title( $salt_sector_id ) );
-	if ( '' !== $salt_summary ) {
-		echo '<p class="salt-sector__summary">' . esc_html( $salt_summary ) . '</p>';
-	}
-	echo '</header>';
-
-	if ( salt_rich_text_has_words( $salt_intro ) ) {
-		echo '<div class="salt-sector__intro"><div class="salt-rich-text">' . $salt_intro . '</div></div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Sanitised to the intro's contract list.
+	$salt_has_sections = ! empty( get_post_meta( $salt_sector_id, 'sections', true ) );
+	$salt_header       = '';
+	if ( ! $salt_has_sections ) {
+		ob_start();
+		salt_the_document_h1( salt_view_title( $salt_sector_id ) );
+		$salt_header = '<header class="salt-sector__header">' . (string) ob_get_clean() . ( '' !== $salt_summary ? '<p class="salt-sector__summary">' . esc_html( $salt_summary ) . '</p>' : '' ) . '</header>';
 	}
 
-	if ( null !== $salt_image ) {
-		echo '<div class="salt-sector__media">' . salt_image_contract_html( $salt_image, true ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built and escaped by salt_image_contract_html().
-	}
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Parent or child view fragment escapes its output.
+		echo salt_sector_view_part( 'open', '<article class="salt-sector">', array( 'sector' => get_post( $salt_sector_id ) ) );
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Parent or child view fragment escapes its output.
+		echo salt_sector_view_part(
+			'header',
+			$salt_header,
+			array(
+				'sector'      => get_post( $salt_sector_id ),
+				'summary'     => $salt_summary,
+				'hasSections' => $salt_has_sections,
+			)
+		); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Parent or child view fragment escapes its output.
 
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Parent or child view fragment escapes its output.
+		echo salt_sector_view_part(
+			'intro',
+			salt_rich_text_has_words( $salt_intro ) ? '<div class="salt-sector__intro"><div class="salt-rich-text">' . $salt_intro . '</div></div>' : '',
+			array(
+				'sector' => get_post( $salt_sector_id ),
+				'intro'  => $salt_intro,
+			)
+		); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Parent or child view fragment escapes its output.
+
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Parent or child view fragment escapes its output.
+		echo salt_sector_view_part(
+			'media',
+			null !== $salt_image ? '<div class="salt-sector__media">' . salt_image_contract_html( $salt_image, true ) . '</div>' : '',
+			array(
+				'sector' => get_post( $salt_sector_id ),
+				'image'  => $salt_image,
+			)
+		); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Parent or child view fragment escapes its output.
+
+	get_template_part( 'template-parts/flexible-content' );
+
+	$salt_cards = apply_filters( 'salt_sector_cards', $salt_cards, $salt_sector_id );
+	ob_start();
 	if ( array() !== $salt_cards ) {
 		echo '<section class="salt-related" aria-labelledby="sector__case-studies-heading">';
 		echo '<h2 id="sector__case-studies-heading">' . esc_html( (string) $salt_labels['caseStudies'] ) . '</h2>';
@@ -93,7 +121,21 @@ while ( have_posts() ) {
 		}
 		echo '</ul></section>';
 	}
-	echo '</article>';
+	$salt_cards_html = (string) ob_get_clean();
+	// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Parent or child view fragment escapes its output.
+	echo salt_sector_view_part(
+		'cards',
+		$salt_cards_html,
+		array(
+			'sector' => get_post( $salt_sector_id ),
+			'cards'  => $salt_cards,
+			'posts'  => $salt_case_studies,
+			'labels' => $salt_labels,
+		)
+	);
+	// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Parent or child view fragment escapes its output.
+	echo salt_sector_view_part( 'close', '</article>', array( 'sector' => get_post( $salt_sector_id ) ) );
+	salt_sector_schema_items( (string) get_permalink( $salt_sector_id ), salt_view_title( $salt_sector_id ), $salt_case_studies );
 }
 
 get_footer();

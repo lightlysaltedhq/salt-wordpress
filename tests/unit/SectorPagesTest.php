@@ -93,7 +93,7 @@ final class SectorPagesTest extends SaltTestCase {
 		$this->assertTrue( $on['public'] );
 		$this->assertTrue( $on['publicly_queryable'] );
 		$this->assertSame( 'sectors', $on['rewrite']['slug'] );
-		$this->assertFalse( $on['has_archive'], 'The contract gives sectors no index page.' );
+		$this->assertTrue( $on['has_archive'], 'Public sectors have their archive at /sectors/.' );
 		$this->assertTrue( $on['exclude_from_search'] );
 		foreach ( array( 'excerpt', 'editor', 'thumbnail' ) as $support ) {
 			$this->assertContains( $support, $on['supports'], "The {$support} holds a sector field." );
@@ -229,9 +229,49 @@ final class SectorPagesTest extends SaltTestCase {
 		$this->assertSame( '', salt_case_study_sector_href( 40 ), 'A free-text sector is never a link.' );
 	}
 
+	public function test_sector_relationships_keep_the_legacy_record_until_the_new_field_is_set(): void {
+		$this->sectors( true, true );
+		$this->seed_posts(
+			array(
+				array(
+					'ID'         => 80,
+					'post_type'  => 'sector',
+					'post_title' => 'Education',
+				),
+				array(
+					'ID'         => 81,
+					'post_type'  => 'sector',
+					'post_title' => 'Community',
+				),
+				array(
+					'ID'         => 40,
+					'post_type'  => 'work',
+					'post_title' => 'Project one',
+				),
+				array(
+					'ID'         => 41,
+					'post_type'  => 'work',
+					'post_title' => 'Project two',
+				),
+			)
+		);
+		$GLOBALS['salt_test_meta'][40]['sectorRecord'] = 80;
+		$GLOBALS['salt_test_meta'][41]['sectors']      = array( 80, 81 );
+
+		$this->assertSame( array( 80 ), array_map( static fn( WP_Post $post ): int => (int) $post->ID, salt_case_study_sectors( 40 ) ) );
+		$this->assertSame( array( 80, 81 ), array_map( static fn( WP_Post $post ): int => (int) $post->ID, salt_case_study_sectors( 41 ) ) );
+		$this->assertSame( array( 41, 40 ), array_map( static fn( WP_Post $post ): int => (int) $post->ID, salt_sector_case_studies( 80 ) ) );
+		$this->assertSame( array( 41 ), array_map( static fn( WP_Post $post ): int => (int) $post->ID, salt_sector_case_studies( 81 ) ) );
+	}
+
 	public function test_a_sector_lists_its_published_unprotected_case_studies_newest_first(): void {
 		$this->seed_posts(
 			array(
+				array(
+					'ID'         => 80,
+					'post_type'  => 'sector',
+					'post_title' => 'Education',
+				),
 				array(
 					'ID'         => 91,
 					'post_type'  => 'work',

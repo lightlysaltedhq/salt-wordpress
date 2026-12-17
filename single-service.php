@@ -42,10 +42,12 @@ while ( have_posts() ) {
 		continue;
 	}
 
-	$salt_permalink  = (string) get_permalink();
-	$salt_summary    = salt_post_summary( $salt_service_id );
-	$salt_price_from = trim( (string) get_field( 'priceFrom', $salt_service_id ) );
-	$salt_intro      = salt_service_intro_html( (string) get_post_field( 'post_content', $salt_service_id, 'raw' ) );
+	$salt_permalink    = (string) get_permalink();
+	$salt_summary      = salt_post_summary( $salt_service_id );
+	$salt_price_from   = trim( (string) get_field( 'priceFrom', $salt_service_id ) );
+	$salt_intro        = salt_service_intro_html( (string) get_post_field( 'post_content', $salt_service_id, 'raw' ) );
+	$salt_has_sections = ! empty( get_post_meta( $salt_service_id, 'sections', true ) );
+	$salt_projects     = salt_service_case_studies( $salt_service_id );
 
 	$salt_benefits = array();
 	foreach ( (array) get_field( 'benefits', $salt_service_id ) as $salt_row ) {
@@ -72,12 +74,16 @@ while ( have_posts() ) {
 	$salt_cta = salt_contract_link( get_field( 'cta', $salt_service_id ) );
 
 	echo '<article class="salt-service">';
-	echo '<header class="salt-service__header">';
-	salt_the_document_h1( salt_view_title( $salt_service_id ) );
-	if ( '' !== trim( $salt_summary ) ) {
-		echo '<p class="salt-service__summary">' . esc_html( $salt_summary ) . '</p>';
+	if ( ! $salt_has_sections ) {
+		echo '<header class="salt-service__header">';
+		salt_the_document_h1( salt_view_title( $salt_service_id ) );
+		if ( '' !== trim( $salt_summary ) ) {
+			echo '<p class="salt-service__summary">' . esc_html( $salt_summary ) . '</p>';
+		}
+		echo '</header>';
 	}
-	echo '</header>';
+
+	get_template_part( 'template-parts/flexible-content' );
 
 	if ( salt_rich_text_has_words( $salt_intro ) ) {
 		echo '<div class="salt-service__intro"><div class="salt-rich-text">' . $salt_intro . '</div></div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Sanitised to the intro's contract list.
@@ -120,6 +126,31 @@ while ( have_posts() ) {
 		echo '<h2 id="service__related-heading">' . esc_html( (string) $salt_labels['relatedServices'] ) . '</h2>';
 		echo '<ul class="salt-grid salt-showcase salt-related__list" role="list" data-layout="grid">';
 		foreach ( $salt_related as $salt_card ) {
+			echo '<li>';
+			salt_component(
+				'contract-card',
+				array(
+					'card'   => $salt_card,
+					'style'  => 'generic',
+					'level'  => 3,
+					'labels' => $salt_labels,
+					'arrow'  => salt_contract_arrow(),
+				)
+			);
+			echo '</li>';
+		}
+		echo '</ul></section>';
+	}
+
+	if ( array() !== $salt_projects ) {
+		echo '<section class="salt-related" aria-labelledby="service__case-studies-heading">';
+		echo '<h2 id="service__case-studies-heading">' . esc_html( (string) $salt_labels['caseStudies'] ) . '</h2>';
+		echo '<ul class="salt-grid salt-showcase salt-related__list" role="list" data-layout="grid">';
+		foreach ( $salt_projects as $salt_project ) {
+			$salt_card = salt_contract_view_card( $salt_project, 'case-studies', salt_image_slot_sizes( 'card', 'default', '3' ) );
+			if ( null === $salt_card ) {
+				continue;
+			}
 			echo '<li>';
 			salt_component(
 				'contract-card',

@@ -49,3 +49,25 @@ function salt_register_sections_field(): void {
 	);
 }
 add_action( 'acf/init', 'salt_register_sections_field' );
+
+/**
+ * Services use the standard page-section field group after registration, so
+ * the generated collection group remains byte-for-byte contract output.
+ *
+ * @param array<string,mixed> $group ACF field group.
+ * @return array<string,mixed>
+ */
+function salt_sections_on_services( array $group ): array {
+	if ( 'group_salt_sections' !== ( $group['key'] ?? '' ) || ! salt_module_enabled( 'service' ) ) {
+		return $group;
+	}
+	$group['location'][] = array(
+		array(
+			'param'    => 'post_type',
+			'operator' => '==',
+			'value'    => 'service',
+		),
+	);
+	return $group;
+}
+add_filter( 'acf/load_field_group', 'salt_sections_on_services', 20 );
