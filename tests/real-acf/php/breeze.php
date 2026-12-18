@@ -47,7 +47,10 @@ if ( 'on' === $salt_breeze_mode ) {
 	exit( 0 );
 }
 
-if ( 'headers' === $salt_breeze_mode ) {
+if ( in_array( $salt_breeze_mode, array( 'headers', 'unfiltered' ), true ) ) {
+	if ( 'unfiltered' === $salt_breeze_mode ) {
+		remove_filter( 'breeze_custom_headers_allow', 'salt_breeze_custom_headers_allow', 20 );
+	}
 	// Breeze's own capture, as an administrator's login or a settings save runs
 	// it: a request to the home page, and the header list written to its config.
 	// It always asks over https; this site serves http, so that one request goes

@@ -89,8 +89,8 @@ try {
 			document.addEventListener( 'securitypolicyviolation', ( e ) => window.saltHarnessRefusals.push( `${ e.effectiveDirective } ${ e.blockedURI }` ) );
 		} );
 		const page = await context.newPage();
-		const response = await page.goto( url, { waitUntil: 'networkidle' } );
-		const csp = response.headers()[ 'content-security-policy' ] || '';
+		await page.goto( url, { waitUntil: 'networkidle' } );
+		const csp = await page.locator( 'meta[http-equiv="Content-Security-Policy"]' ).getAttribute( 'content' );
 		const seen = await page.evaluate( ( tokens ) => {
 			const root = getComputedStyle( document.documentElement );
 			const style = document.getElementById( 'salt-brand-vars' );

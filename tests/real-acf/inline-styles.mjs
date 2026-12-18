@@ -33,10 +33,7 @@ try {
 		await context.addInitScript( () => {
 			window.saltHarnessRefusals = [];
 			document.addEventListener( 'securitypolicyviolation', ( e ) => {
-				// Once per element: the header's policy (the page's <meta> copy,
-				// ID-4452, is the same policy without frame-ancestors and
-				// reports the same refusal again).
-				if ( e.effectiveDirective.startsWith( 'style-src' ) && /frame-ancestors/.test( e.originalPolicy ) ) {
+				if ( e.effectiveDirective.startsWith( 'style-src' ) ) {
 					const node = e.target && e.target.nodeType === 1 ? e.target : null;
 					const id = node ? `${ node.tagName.toLowerCase() }${ node.id ? '#' + node.id : '' }` : '';
 					window.saltHarnessRefusals.push( `${ e.effectiveDirective } ${ id || e.blockedURI } ${ ( e.sample || '' ).slice( 0, 40 ) }`.trim() );
@@ -50,7 +47,7 @@ try {
 			const response = await page.goto( url, { waitUntil: 'networkidle' } );
 			await page.waitForTimeout( 200 );
 			const refusals = await page.evaluate( () => window.saltHarnessRefusals );
-			const csp = response.headers()[ 'content-security-policy' ] || '';
+			const csp = await page.locator( 'meta[http-equiv="Content-Security-Policy"]' ).getAttribute( 'content' );
 			result( response.status() === 200 && /style-src 'self' 'sha256-/.test( csp ) && ! /'nonce-|'unsafe-inline'/.test( csp ) && refusals.length === 0, `${ who }: ${ name } loads with no style-src refusal`, refusals.length ? `${ refusals.length } refused: ${ refusals.join( ' | ' ) }` : `${ response.status() }` );
 			if ( 'post' === name && 'signed out' === who ) {
 				await context.grantPermissions( [ 'clipboard-read', 'clipboard-write' ], { origin: new URL( url ).origin } );

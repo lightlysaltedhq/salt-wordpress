@@ -57,42 +57,43 @@ Salt sends a Content Security Policy (CSP) with every front-end page. A full-pag
 every visitor until the entry expires, so the policy must hold nothing unique to one
 response.
 
-While WordPress builds a page, Salt stamps its own inline scripts and styles with a nonce
-that is new for that request. When the page is complete, Salt sends the CSP again with the
-nonce replaced by the SHA-256 hashes of exactly those elements. The policy a cache stores
-therefore allows only the inline code Salt printed for that page, and every render of the
-page sends the same policy. The nonce attributes left in the HTML allow nothing, so a nonce
-copied from a cached page cannot run an injected script.
+Salt sends the shared directives in the HTTP header, even for HEAD requests. The page's
+`<meta http-equiv="Content-Security-Policy">` immediately after `<meta charset>` carries the
+full policy except `frame-ancestors`, `report-uri` and `sandbox`, which need a header.
+The neighbouring referrer meta also survives a cache that stores HTML alone.
 
-The page carries the same policy itself, in a `<meta http-equiv="Content-Security-Policy">`
-right after `<meta charset>`, with a `<meta name="referrer">` beside it. A cache that keeps
-only the HTML therefore still serves the policy. A meta policy cannot carry
-`frame-ancestors`, `report-uri` or `sandbox`, so those stay in the header only. Browsers
-enforce both copies, and they are identical apart from those directives, so neither refuses
-what the other allows.
+Only the meta governs scripts and styles. Salt replaces its request nonce with SHA-256
+hashes of the inline elements it stamped. Copying the nonce from a cached page grants
+nothing. Browsers enforce policies independently: leaving `default-src 'self'` in the
+header would still block inline code authorised by the meta, so that fallback also lives
+in the page. Header-only scanners cannot assess script or style enforcement. Keep the
+other directives added by `salt_csp_policy` identical across pages. A header-only reporting
+endpoint cannot receive reports of violations of the meta policy.
 
 | Cache | Keeps PHP's headers | What a hit carries |
 |---|---|---|
-| Varnish (Cloudways; checked), WP Super Cache with "Cache HTTP headers" | Yes | The header and the meta policy, identical, and Salt's other security headers |
+| Varnish (Cloudways), WP Super Cache with "Cache HTTP headers" | Yes | Shared header, page-specific meta and Salt's other security headers |
 | nginx `fastcgi_cache`, LiteSpeed, Cloudflare APO and CDNs, the Kinsta, WP Engine and SiteGround caches | Yes, as far as known (not checked) | As above |
 | Breeze's own page cache, WP Rocket, W3 Total Cache disk-enhanced, WP Super Cache static | No | The meta policy and the referrer policy. No `frame-ancestors`, so another site may frame the page, and no `X-Content-Type-Options` or `Permissions-Policy` unless the cache replays them (Breeze replays its list: below) |
-| Any of these with inline JavaScript or CSS minification, combining or delayed JavaScript | — | **Known gap.** The plugin changes inline code after Salt hashed it, so both copies refuse Salt's own inline scripts and styles. Turn those options off |
-| Any page built with WordPress's template output buffer off | — | No meta policy: the per-request nonce policy in the header only (below) |
+| Any of these with inline JavaScript or CSS minification, combining or delayed JavaScript | — | **Known gap.** The plugin changes inline code after Salt hashed it, so the meta refuses Salt's own inline scripts and styles. Turn those options off |
+| WordPress template buffer off | — | Nonce meta at the start of `wp_head`. Never cache these pages |
+| Buffered child template missing a charset before the body | — | Salt logs the problem and falls back to the full hash header. Bypass page caching until the template is fixed |
 
-Salt needs no cache setting, but check these four things on a cached site:
+Check these four things on a cached site:
 
-- The policy reaches the hit. Fetch a page twice and compare the miss and the hit: the
-  `Content-Security-Policy` header, or on a cache that keeps only the HTML, the
-  `<meta http-equiv="Content-Security-Policy">` after `<meta charset>`.
+- Confirm a miss and a hit using the serving layer's cache status or logs. Compare two
+  different pages with GET and HEAD. No normal CSP header should contain a nonce or hash.
+  Inspect the HTML and browser console too: the meta must enforce the page's hashes and
+  Salt's scripts and styles must run. Purge old HTML and stored headers together on update.
 - Nothing rewrites inline scripts or styles after WordPress. Inline JavaScript or CSS
   minification, combining or deferral in a cache or optimisation plugin changes the text
   after Salt hashed it, so the browser refuses Salt's own code. Turn those options off;
   minifying files is fine.
-- WordPress's template output buffer stays on, since Salt sends the hashed policy through
-  it and writes the meta policy through it. If a plugin turns it off
-  (`wp_should_output_buffer_template_for_enhancement`), Salt keeps the per-request nonce
-  policy in the header and writes no meta policy. A cache would share that nonce between
-  visitors, so exclude those pages from the cache.
+- WordPress's template output buffer stays on so Salt can hash the finished page's inline
+  code and insert the meta policy. If a plugin turns it off
+  (`wp_should_output_buffer_template_for_enhancement`), exclude those pages from caches.
+  Keep `wp_head()` before any executable markup in child headers: a meta policy cannot
+  protect content that precedes it. Do not omit the hook. Put charset first in the head.
 - Plugins' inline scripts stay refused unless Salt stamps them, as it does for the WP
   Consent API's settings, WordPress's speculation rules and Breeze's link-prefetch
   settings (below). A stamped script's hash joins the policy, so it keeps working in
@@ -102,6 +103,54 @@ If a `salt_csp_policy` filter adds `'unsafe-inline'` to `script-src`, `script-sr
 `style-src` or `style-src-elem`, Salt keeps it but logs a warning naming the directive, once
 per request, because with no nonce in the page's policy it allows every inline script or
 style on pages where Salt printed none of that kind.
+
+# Object caches and host proxies
+
+Redis or Object Cache Pro stores data, not the final HTTP response. Keep a separate key
+namespace per installation. Invalidate stale settings through WordPress when changing
+policy or integrations. Do not cache rendered nonce-bearing fragments. Flushing objects
+does not clear Breeze, Varnish or a CDN. Purge each page cache from origin outwards and
+verify both the origin and the public response. Bypass page caching for signed-in users,
+private responses and unbuffered templates. Keep HTTP and HTTPS entries separate.
+
+# Strict Transport Security (HSTS)
+
+Off by default. Choose **one** owner per hostname. Only enable after HTTPS, redirects
+and certificate renewal are reliable. Start with `max-age=300` and increase only after
+checking the site. Neither subdomains nor preload are opted in. Keep HTTPS working for
+at least the last advertised lifetime, even after rolling back the theme.
+
+- If Cloudflare or another edge can answer without PHP, set HSTS there on HTTPS only,
+  including cached responses, redirects, errors and static assets. Do not append a second
+  copy at the origin. Require a validated HTTPS origin and prevent direct bypass.
+- On Cloudways, do not rely on Apache `.htaccess` headers surviving nginx and Varnish.
+  If the host controls the final response, ask it to apply the same HTTPS-only rule.
+  Otherwise, for WordPress responses that reach PHP, use the early include below.
+  Varnish must retain it on HTTPS hits. A static cache that bypasses PHP and discards
+  headers needs an edge rule or must be disabled.
+
+For the early include, copy the release's `inc/hsts.php` to `salt-hsts.php` beside
+`wp-config.php` under the same deployment controls. Keep it independent of the theme
+directory so updating or rolling back the parent cannot break boot. After defining
+`ABSPATH` and **before** loading `wp-settings.php`, add:
+
+```php
+define( 'SALT_HSTS_MAX_AGE', 300 );
+require_once __DIR__ . '/salt-hsts.php';
+```
+
+This runs before Breeze's `advanced-cache.php`, unlike a theme or mu-plugin. Confirm the
+server sets `HTTPS` to `on` or `1` only for genuine HTTPS. A TLS-terminating proxy must
+normalise this at a trusted boundary; never trust a visitor's `X-Forwarded-Proto` directly.
+Use an edge rule instead if the scheme is uncertain. With the constant set, Salt excludes
+HSTS from Breeze's site-wide capture. Recapture and purge as below even if no CSP was
+stored. Check that the saved list no longer includes `strict-transport-security`.
+
+Use GET on a miss and a confirmed hit, over each scheme without following redirects.
+Expect exactly one `Strict-Transport-Security: max-age=300` on HTTPS and none on HTTP.
+Check both Breeze and Varnish, then the public edge. To withdraw, send `max-age=0`
+over HTTPS, recapture, purge and verify again. Keep serving zero for the previous lifetime
+before removing the configuration. Removing a header alone does not clear browser state.
 
 # A host plugin's inline scripts
 
@@ -136,9 +185,9 @@ described above.
 Breeze's own page cache keeps the HTML but not the page's headers. On each page it serves
 from that cache, Breeze sends one site-wide list of security headers instead. It captures
 that list from the home page when an administrator logs in, Breeze's settings are saved or
-imported, the permalinks are saved, and at a few other moments. Salt's CSP differs from page
-to page, so Salt keeps it off that list: the home page's policy would refuse the inline code
-of other pages. Pages Breeze serves from its own cache carry the other security headers from
+imported, the permalinks are saved, and at a few other moments. Salt keeps CSP off this
+list even though the normal header can now be shared: a child missing the charset tag
+still needs a page-specific fallback. Pages Breeze serves carry the other headers from
 that list, and their CSP comes from the page's own meta policy, which is that page's. They
 have no `frame-ancestors`, which a meta policy cannot carry. To keep every header on every
 page, turn off **Breeze > Basic Options > Cache System** and keep Cloudways' Varnish on,
@@ -150,18 +199,19 @@ Salt's filter acts only when Breeze next captures its list. A site whose list wa
 before it ran 6.2.0 may already hold a `content-security-policy`, which Breeze keeps
 replaying after the update. That old policy and the page's meta policy are both enforced,
 so the old one refuses the page's inline scripts and styles. Breeze also stores the list
-inside each cached page, so the cache has to go as well. After updating a Breeze site to
-6.2.0, over SSH from the WordPress root, with no browser login:
+inside each cached page, so the cache has to go as well. After updating a Breeze site,
+over SSH from the WordPress root, with no browser login:
 
 1. Read the stored list:
    `grep -il 'content-security-policy' wp-content/breeze-config/*.php`. No file listed
-   means the list holds no CSP, and you can stop here.
+   means no CSP match only if the files exist and are readable. Skip recapture only
+   when the list is clean and the HSTS configuration has not changed. Still purge.
 2. Capture the list again, with Salt's filter now in place:
    `wp eval 'Breeze_ConfigCache::write_config_cache();'`.
 3. Clear Breeze's cache, which also clears Varnish: `wp breeze purge --cache=all`.
-4. Run step 1 again, which must list no file. Then check a cached page twice
-   (`curl -sI`, the second answer a cache hit): its `Content-Security-Policy` header holds
-   no `'nonce-`.
+4. Run step 1 again, which must list no file. Verify a miss and a hit using the cache
+   status or logs. Compare GET and HEAD on two different pages. Any CSP header must
+   contain neither nonces nor hashes. Check the hash policy in each page's HTML too.
 
 docs/RUNBOOK-ROLLBACK.md has the same check as a step after every parent update.
 

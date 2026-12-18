@@ -8,11 +8,9 @@
  * init + brand token vars), each stamped with salt_csp_nonce() as it is
  * printed. Once the page is complete, the nonce is replaced by the hashes of
  * the stamped elements, and that policy goes into the page itself as a
- * <meta> CSP right after <meta charset> (salt_insert_page_policy_meta()) and
- * is sent again as the header (salt_send_page_csp()). A page cache that
- * stores the header with the page stores no nonce for later visitors to
- * share, and one that serves the page without PHP's headers still serves its
- * policy. Of plugins' inline scripts, salt stamps only a few
+ * <meta> CSP right after <meta charset> (salt_insert_page_policy_meta()).
+ * The HTTP header carries only directives a cache may replay across pages.
+ * Of plugins' inline scripts, salt stamps only a few
  * it vouches for (the WP Consent API's settings, core's speculation rules,
  * Breeze's prefetch settings); sites that add plugins with other inline
  * scripts adjust via the 'salt_csp_policy' filter (priority band 20+) or
@@ -197,7 +195,28 @@ function salt_csp_page_hashes( string $page ): array {
 }
 
 /**
- * Send the headers on front-end requests.
+ * Keep the inline policy in the document. A header's default-src would
+ * independently govern scripts and styles even without script-src and
+ * style-src, blocking everything the document authorises by hash. The
+ * full meta policy still sets default-src, including its other fallbacks.
+ *
+ * @param string $policy Site policy after the child and integration filters.
+ * @return string
+ */
+function salt_csp_header_policy( string $policy ): string {
+	$kept = array();
+	foreach ( explode( ';', $policy ) as $directive ) {
+		$directive = trim( $directive );
+		if ( '' === $directive || preg_match( '/^(?:default-src|(?:script|style)-src(?:-attr|-elem)?)(?:\s|$)/i', $directive ) || preg_match( "/'(?:nonce|sha256|sha384|sha512)-/i", $directive ) ) {
+			continue;
+		}
+		$kept[] = $directive;
+	}
+	return implode( '; ', $kept );
+}
+
+/**
+ * Send the headers on front-end requests, including HEAD and feeds.
  *
  * @return void
  */
@@ -207,6 +226,9 @@ function salt_send_security_headers(): void {
 	}
 
 	foreach ( salt_security_headers() as $name => $value ) {
+		if ( 'Content-Security-Policy' === $name ) {
+			$value = salt_csp_header_policy( $value );
+		}
 		header( $name . ': ' . $value );
 	}
 	salt_csp_sent( true );
@@ -254,24 +276,19 @@ function salt_csp_meta_policy( string $csp ): string {
 }
 
 /**
- * The finished page's policy, once salt_insert_page_policy_meta() has put it
- * into the page, so the header sends exactly the policy the page carries.
- * Both are enforced, and a browser allows only what every policy allows, so
- * a header worked out again from a page a later filter changed would refuse
- * what the page's own copy allows.
+ * Without core's buffer there is no later opportunity to insert hashes.
+ * Emit the nonce policy before the theme's priority-zero init script. Such
+ * responses must never be page-cached. Check the actual buffer, not a
+ * second evaluation of the filter that decided whether to start it.
  *
- * @param string|null $policy The policy to record; null to read.
- * @return string|null Null until a policy is recorded.
+ * @return void
  */
-function salt_page_csp( ?string $policy = null ): ?string {
-	static $recorded = null;
-
-	if ( null !== $policy ) {
-		$recorded = $policy;
+function salt_unbuffered_page_policy(): void {
+	if ( ! is_admin() && salt_csp_sent() && ! in_array( 'wp_finalize_template_enhancement_output_buffer', ob_list_handlers(), true ) ) {
+		echo '<meta http-equiv="Content-Security-Policy" content="' . esc_attr( salt_csp_meta_policy( salt_security_headers()['Content-Security-Policy'] ) ) . '">' . "\n";
 	}
-
-	return $recorded;
 }
+add_action( 'wp_head', 'salt_unbuffered_page_policy', 0 );
 
 /**
  * Put the finished page's CSP into the page ('wp_template_enhancement_output_buffer',
@@ -287,8 +304,8 @@ function salt_page_csp( ?string $policy = null ): ?string {
  * Nothing is added in wp-admin, where Salt sent no policy (salt_csp_sent()),
  * or on a page with no <meta charset> before <body> (a child's header.php
  * without one); the header alone carries the policy there, as before. A
- * plugin that changes inline code after this filter breaks its hash here and
- * in the header alike (docs/HOSTING.md).
+ * plugin that changes inline code after this filter breaks the meta policy's
+ * hashes (docs/HOSTING.md).
  *
  * @param string $buffer The page's HTML.
  * @return string
@@ -320,24 +337,16 @@ function salt_insert_page_policy_meta( string $buffer ): string {
 	if ( ! $processor->insert_after_current_tag( "\n\t" . $meta->get_updated_html() . "\n\t" . '<meta name="referrer" content="strict-origin-when-cross-origin">' ) ) {
 		return $buffer;
 	}
-	salt_page_csp( $policy );
+	// A successful insertion needs no page-specific HTTP header.
+	remove_action( 'wp_finalized_template_enhancement_output_buffer', 'salt_send_page_csp' );
 
 	return $processor->get_updated_html();
 }
 add_filter( 'wp_template_enhancement_output_buffer', 'salt_insert_page_policy_meta', PHP_INT_MAX );
 
 /**
- * Send the CSP again for the finished page, with the nonce replaced by its
- * inline elements' hashes ('wp_finalized_template_enhancement_output_buffer',
- * the point core keeps for headers that depend on the page). It replaces the
- * nonce policy salt_send_security_headers() sent, so the policy a page
- * cache stores with the page is the same for every render of it, and the
- * nonce attributes left in the HTML allow nothing. It is the policy the page
- * carries in its <meta> (salt_page_csp()), with the directives a meta policy
- * cannot hold; on a page without one it is worked out from the finished
- * page. Where WordPress does not buffer the template, the nonce policy
- * stands. Where Salt did not send the nonce policy (salt_csp_sent()),
- * nothing is sent here either.
+ * Fail closed for a child template without a usable charset tag. Never
+ * treat a feed or other non-HTML response as a malformed page.
  *
  * @param string $page The finished page's HTML.
  * @return void
@@ -347,7 +356,13 @@ function salt_send_page_csp( string $page ): void {
 		return;
 	}
 
-	header( 'Content-Security-Policy: ' . ( salt_page_csp() ?? salt_security_headers( $page )['Content-Security-Policy'] ) );
+	foreach ( headers_list() as $header ) {
+		if ( 0 === stripos( $header, 'Content-Type:' ) && ! preg_match( '~^Content-Type:\s*(?:text/html|application/xhtml\+xml)(?:;|\s|$)~i', $header ) ) {
+			return;
+		}
+	}
+	header( 'Content-Security-Policy: ' . salt_security_headers( $page )['Content-Security-Policy'] );
+	salt_log( 'No page CSP meta inserted. Check the charset tag in the head; do not replay this fallback header across pages.' );
 }
 add_action( 'wp_finalized_template_enhancement_output_buffer', 'salt_send_page_csp' );
 
@@ -435,9 +450,9 @@ add_filter( 'wp_inline_script_attributes', 'salt_breeze_prefetch_script_nonce' )
  * security headers from a request to the home page (on an administrator's
  * login, a settings save or import, a permalink save and activation, among
  * others) and sends that list with every page it serves from its file cache.
- * Salt's policy is per page: it holds the hashes of that page's inline
- * elements, so the home page's policy refuses the inline code of any page
- * that differs. Breeze's own list mixes case and is lower-cased only after
+ * The normal header is reusable, but a child without a charset needs the
+ * full hash header. Never let Breeze replay that fallback on another page.
+ * Breeze's own list mixes case and is lower-cased only after
  * this filter, so the match ignores case. Pages Breeze serves still carry
  * the page-independent headers, and no CSP.
  *
@@ -445,7 +460,13 @@ add_filter( 'wp_inline_script_attributes', 'salt_breeze_prefetch_script_nonce' )
  * @return array<int,string>
  */
 function salt_breeze_custom_headers_allow( $headers ): array {
-	return array_values( array_filter( (array) $headers, static fn( $name ): bool => 'content-security-policy' !== strtolower( (string) $name ) ) );
+	$exclude = array( 'content-security-policy' );
+	// The early include owns HSTS per request, never from an HTTPS capture
+	// replayed on HTTP or after an operator changes the site's max-age.
+	if ( defined( 'SALT_HSTS_MAX_AGE' ) ) {
+		$exclude[] = 'strict-transport-security';
+	}
+	return array_values( array_filter( (array) $headers, static fn( $name ): bool => ! in_array( strtolower( (string) $name ), $exclude, true ) ) );
 }
 add_filter( 'breeze_custom_headers_allow', 'salt_breeze_custom_headers_allow', 20 );
 
