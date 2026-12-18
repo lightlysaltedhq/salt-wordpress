@@ -72,7 +72,21 @@ try {
 		stored.push( { render, status: r.status, type: r.headers.get( 'content-type' ) || '', csp: r.headers.get( 'content-security-policy' ) || '', body: await r.text() } );
 	}
 	const [ first, second ] = stored;
-	result( 200 === first.status && '' !== first.csp && first.csp === second.csp && ! /'nonce-/.test( first.csp ), 'two renders of the page send the same CSP, with no nonce in it', first.csp === second.csp ? first.csp : `${ first.csp } | ${ second.csp }` );
+	result( 200 === first.status && first.csp === second.csp && /frame-ancestors 'self'/.test( first.csp ) && ! /nonce-|sha256-|default-src|script-src|style-src/.test( first.csp ), 'two renders send the same replayable header', first.csp );
+	for ( const [ method, path, status ] of [ [ 'HEAD', '/', 200 ], [ 'GET', '/', 200 ], [ 'GET', '/?s=salt', 200 ], [ 'GET', '/salt-missing-page/', 404 ], [ 'GET', '/feed/', 200 ] ] ) {
+		const r = await fetch( new URL( path, url ), { method } );
+		result( status === r.status && first.csp === r.headers.get( 'content-security-policy' ), `${ method } ${ path } sends the same reusable header`, `${ r.status }` );
+	}
+	const fallback = await fetch( `${ url }?salt_no_charset=1` );
+	const fallbackPolicy = fallback.headers.get( 'content-security-policy' ) || '';
+	result( '1' === fallback.headers.get( 'x-salt-fallback-count' ) && /script-src 'self' 'sha256-/.test( fallbackPolicy ) && ! /nonce-/.test( fallbackPolicy ) && ! /http-equiv="Content-Security-Policy"/i.test( await fallback.text() ), 'missing charset: hash header and one diagnostic' );
+	const plain = await browser.newPage();
+	await plain.addInitScript( watchRefusals );
+	const unbuffered = await plain.goto( `${ url }?salt_unbuffered=1`, { waitUntil: 'networkidle' } );
+	const noncePolicy = await plain.locator( 'meta[http-equiv="Content-Security-Policy"]' ).getAttribute( 'content' );
+	const guarded = await plain.evaluate( () => ! window.saltHarnessInjected && 'reduce' === document.documentElement.dataset.motion && window.saltHarnessRefusals.some( ( r ) => r.startsWith( 'script-src' ) ) );
+	result( guarded && first.csp === unbuffered.headers()[ 'content-security-policy' ] && /script-src 'self' 'nonce-/.test( noncePolicy ), 'without the buffer only the meta holds a nonce and only stamped scripts run' );
+	await plain.close();
 	// A cache hit on the first copy, with a script that copied its nonce.
 	const copied = ( /<script[^>]*\snonce="([^"]+)"/.exec( first.body ) || [] )[ 1 ] || '';
 	const replay = await browser.newContext();
@@ -90,23 +104,20 @@ try {
 		maps: 'object' === typeof window.saltMaps && null !== window.saltMaps,
 		refused: window.saltHarnessRefusals.filter( ( r ) => r.startsWith( 'script-src' ) ),
 	} ) );
-	// One refusal per enforced policy: the header's and the page's <meta> copy.
-	result( '' !== copied && ! seen.injected && [ 1, 2 ].includes( seen.refused.length ), 'a cache hit: a script that copied the cached page\'s nonce is refused', `nonce ${ copied || '(none found)' }; ran: ${ seen.injected }; script refusals: ${ seen.refused.join( ' | ' ) || 'none' }` );
+	result( '' !== copied && ! seen.injected && 1 === seen.refused.length, 'a cache hit: a script that copied the cached page\'s nonce is refused', `ran: ${ seen.injected }; script refusals: ${ seen.refused.join( ' | ' ) || 'none' }` );
 	result( 'reduce' === seen.motion && seen.maps, 'a cache hit: the theme\'s own inline scripts run (pre-paint init, maps settings)', JSON.stringify( { motion: seen.motion, maps: seen.maps } ) );
 	await replay.close();
 
-	// The page carries its own policy (ID-4452): a <meta> CSP right after
-	// <meta charset>, the header's policy less what a meta policy ignores.
+	// The page must enforce the full policy even when the header is lost.
 	const head = ( /<head[^>]*>([\s\S]*?)<\/head>/.exec( first.body ) || [] )[ 1 ] || '';
 	const metas = [ ...head.matchAll( /<meta\b[^>]*>/g ) ].map( ( m ) => m[ 0 ] );
 	const attr = ( tag, name ) => ( new RegExp( `\\s${ name }="([^"]*)"` ).exec( tag ) || [] )[ 1 ];
 	const decode = ( s ) => ( s || '' ).replace( /&apos;|&#0*39;/g, '\'' ).replace( /&quot;/g, '"' ).replace( /&amp;/g, '&' );
 	const metaCsp = decode( attr( metas[ 1 ] || '', 'content' ) );
-	const headerForMeta = first.csp.split( ';' ).map( ( d ) => d.trim().replace( /\s+/g, ' ' ) ).filter( ( d ) => d && ! /^(frame-ancestors|report-uri|sandbox)\b/i.test( d ) ).join( '; ' );
+	const shared = first.csp.split( '; ' ).filter( ( d ) => ! /^(frame-ancestors|report-uri|sandbox)\b/i.test( d ) );
 	result(
-		undefined !== attr( metas[ 0 ] || '', 'charset' ) && 'Content-Security-Policy' === attr( metas[ 1 ] || '', 'http-equiv' ) && 'strict-origin-when-cross-origin' === attr( metas[ 2 ] || '', 'content' ) && '' !== metaCsp && metaCsp === headerForMeta,
-		'the page carries the header\'s policy in a <meta> after <meta charset>, less frame-ancestors, and the referrer policy',
-		metaCsp === headerForMeta ? metas.slice( 0, 3 ).map( ( m ) => m.slice( 0, 60 ) ).join( ' ' ) : `meta: ${ metaCsp } | header: ${ headerForMeta }`
+		undefined !== attr( metas[ 0 ] || '', 'charset' ) && 'Content-Security-Policy' === attr( metas[ 1 ] || '', 'http-equiv' ) && 'strict-origin-when-cross-origin' === attr( metas[ 2 ] || '', 'content' ) && shared.every( ( d ) => metaCsp.split( '; ' ).includes( d ) ) && /default-src 'self'/.test( metaCsp ) && /script-src 'self' 'sha256-/.test( metaCsp ) && ! /nonce-|frame-ancestors/.test( metaCsp ),
+		'the full hash policy and referrer meta follow charset'
 	);
 
 	// A cache that serves the stored page without PHP's headers (Breeze's
@@ -165,7 +176,7 @@ try {
 	page.on( 'console', ( m ) => m.type() === 'error' && errors.push( m.text() ) );
 	page.on( 'pageerror', ( e ) => errors.push( e.message ) );
 	const response = await page.goto( url, { waitUntil: 'networkidle' } );
-	result( /script-src 'self' 'sha256-/.test( response.headers()[ 'content-security-policy' ] || '' ), 'the page carries the theme\'s CSP', url );
+	result( first.csp === response.headers()[ 'content-security-policy' ] && metaCsp === await page.locator( 'meta[http-equiv="Content-Security-Policy"]' ).getAttribute( 'content' ), 'the page carries stable header and hash policies', url );
 
 	// Speculation rules.
 	const rules = await page.evaluate( () => [ ...document.querySelectorAll( 'script[type=speculationrules]' ) ].map( ( s ) => ( { nonce: s.nonce, rules: s.textContent.trim().slice( 0, 60 ) } ) ) );

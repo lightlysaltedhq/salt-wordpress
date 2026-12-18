@@ -59,6 +59,13 @@ final class SecurityTest extends SaltTestCase {
 		$this->assertSame( array( 'x-frame-options' ), salt_breeze_custom_headers_allow( 'x-frame-options' ) );
 	}
 
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_breeze_cannot_replay_an_old_hsts_policy_during_withdrawal(): void {
+		define( 'SALT_HSTS_MAX_AGE', 0 );
+		$this->assertSame( array( 'Permissions-Policy' ), salt_breeze_custom_headers_allow( array( 'Strict-Transport-Security', 'Permissions-Policy', 'Content-Security-Policy' ) ) );
+	}
+
 	public function test_loading_the_theme_takes_the_csp_off_breezes_header_list(): void {
 		$GLOBALS['salt_test_hooks']['breeze_custom_headers_allow'] = $GLOBALS['salt_breeze_headers_snapshot'];
 
@@ -199,9 +206,7 @@ final class SecurityTest extends SaltTestCase {
 
 	/**
 	 * Where Salt sent no policy (another plugin owns the CSP, or wp-admin),
-	 * the page gets no <meta> policy and nothing is recorded for the header.
-	 * Separate process: salt_csp_sent() and salt_page_csp() hold their state
-	 * for the request.
+	 * the page gets no <meta> policy, with or without the buffer.
 	 */
 	#[RunInSeparateProcess]
 	#[PreserveGlobalState( false )]
@@ -209,7 +214,17 @@ final class SecurityTest extends SaltTestCase {
 		$page = '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>x</title></head><body></body></html>';
 
 		$this->assertSame( $page, salt_insert_page_policy_meta( $page ) );
-		$this->assertNull( salt_page_csp() );
+		$this->expectOutputString( '' );
+		salt_unbuffered_page_policy();
+	}
+
+	public function test_replayable_header_never_applies_an_independent_inline_policy(): void {
+		$policy = "default-src 'self'; SCRIPT-SRC 'self'; style-src-elem 'none'; style-src-attr 'unsafe-hashes' 'sha256-x'; child-src 'nonce-abc'; img-src 'sha384-def'; font-src 'SHA512-ghi'; frame-ancestors 'none'; report-uri /reports";
+		$this->assertSame( "frame-ancestors 'none'; report-uri /reports", salt_csp_header_policy( $policy ) );
+		$stock = salt_csp_header_policy( salt_security_headers()['Content-Security-Policy'] );
+		$this->assertStringContainsString( "object-src 'none'", $stock );
+		$this->assertStringContainsString( "frame-ancestors 'self'", $stock );
+		$this->assertDoesNotMatchRegularExpression( '/nonce-|sha256-|default-src|script-src|style-src/', $stock );
 	}
 
 	// -----------------------------------------------------------------------

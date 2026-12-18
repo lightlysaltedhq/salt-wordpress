@@ -175,9 +175,14 @@ and rerun on both PHP versions. Only `--offline` skips it, and the summary then 
    Breeze's prefetch settings script carries the nonce; the browser refuses no script; and
    hovering a link adds Breeze's prefetch with no JavaScript error; and when Breeze captures
    the headers it replays from its page cache (as on an administrator's login), the list it
-   stores holds the page-independent headers and no `content-security-policy`. Breeze is
+   stores holds the page-independent headers and no `content-security-policy`. With the
+   defensive filter removed, the capture must match the shared header. Breeze is
    deactivated afterwards, and its page cache must be gone. Breeze's own `[Breeze Preload]`
-   debug lines do not fail a phase.
+   debug lines do not fail a phase. The router also
+   exercises the pre-WordPress HSTS include with simulated server HTTPS flags, both on
+   an early cache return and on a full WordPress request. This does not test host TLS.
+   **CSP** (`csp.mjs`): compare GET, HEAD, search, feed and 404 headers; exercise the
+   unbuffered nonce meta and the missing-charset hash fallback with one diagnostic.
    **Design dials** (`php/dials.php`, `dials.mjs`): an administrator sees the four dials on
    Brand & Design as choices and saves one through the form; a page of cards, buttons and
    bands at each spacing renders as before with every dial unset; each non-default choice

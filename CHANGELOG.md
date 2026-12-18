@@ -11,6 +11,21 @@ markup granularity (cross-reference your site's override manifest).
 
 ## [Unreleased]
 
+### Changed
+
+- **Security policy behind shared caches (ID-4459).** The normal HTTP header now carries
+  site-wide directives only. Header-only scanners no longer see the script, style or
+  default source rules. They travel in the page's CSP meta, with hashes when buffered
+  and a nonce otherwise. Never cache unbuffered pages. A child missing a charset still
+  gets a full hash header and a diagnostic; keep Breeze's defensive filter for that case.
+  Purge old pages and check stored headers on upgrade (docs/RUNBOOK-ROLLBACK.md §0a).
+
+### Added
+
+- **Optional HSTS before WordPress page caching (ID-4423).** Sites can use the early
+  include in docs/HOSTING.md or set the header at their HTTPS edge. Updating the theme
+  alone does not enable HSTS. The guide covers object caches, proxies and withdrawal.
+
 ## [6.4.1] — 2026-12-17
 
 PATCH. Conforms to `@lightlysaltedhq/salt-contract` 3.4.0.

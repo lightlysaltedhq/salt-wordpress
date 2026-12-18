@@ -24,13 +24,17 @@ cache, and stores that list inside each cached page too. A list captured before 
 the update (docs/HOSTING.md, "A Breeze list captured before 6.2.0"). Straight after the
 update, over SSH from the WordPress root, with no browser login:
 
-1. `grep -il 'content-security-policy' wp-content/breeze-config/*.php`. If no file is listed,
-   stop here.
+1. `grep -il 'content-security-policy' wp-content/breeze-config/*.php`. Stop on a missing
+   or unreadable config. With no match and no HSTS change, skip step 2 only.
 2. `wp eval 'Breeze_ConfigCache::write_config_cache();'` captures the list again, with Salt's
    filter in place.
 3. `wp breeze purge --cache=all` clears Breeze's cache and Varnish.
-4. Repeat step 1, which must now list no file. Then `curl -sI` a page twice: the second answer
-   is a cache hit, and its `Content-Security-Policy` header holds no `'nonce-`.
+4. Repeat step 1, which must now list no file. Use GET and HEAD on two pages, confirming
+   the responding layer and a cache hit from its status or logs. Check the policy in the
+   HTML as well as the shared header (docs/HOSTING.md). If the early HSTS include is
+   enabled, verify a single intended value on HTTPS hits and misses and none on HTTP.
+   Recheck after rollback: older parents may capture HSTS in Breeze again. A theme
+   rollback does not undo a browser's HSTS state.
 
 Until a Breeze site runs 6.2.0, don't log in to wp-admin as an administrator through
 wp-login.php, and don't save Breeze's settings or the permalinks there. Each makes Breeze
