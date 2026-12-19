@@ -11,6 +11,10 @@ markup granularity (cross-reference your site's override manifest).
 
 ## [Unreleased]
 
+## [6.5.0] — 2026-12-18
+
+MINOR. Conforms to `@lightlysaltedhq/salt-contract` 3.4.0.
+
 ### Changed
 
 - **Security policy behind shared caches (ID-4459).** The normal HTTP header now carries
