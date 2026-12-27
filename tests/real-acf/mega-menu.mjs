@@ -330,8 +330,18 @@ await page.click( `${ SERVICES } .salt-nav__toggle` );
 await scroll( 960 );
 result( await isOpen( SERVICES ) && await visible(), 'open navigation keeps the header visible after a click' );
 await page.keyboard.press( 'Escape' );
-await bar.evaluate( ( el ) => el.removeAttribute( 'data-sticky' ) );
+await page.evaluate( () => document.activeElement.blur() );
 await scroll( 1200 );
+await page.waitForFunction( () => document.querySelector( '.salt-header' ).getBoundingClientRect().bottom <= 0 );
+await scroll( 1190 );
+const slide = await bar.evaluate( ( el ) => {
+	const before = el.getBoundingClientRect().top;
+	document.body.dispatchEvent( new globalThis.KeyboardEvent( 'keydown', { key: 'Tab', bubbles: true } ) );
+	return { before, after: el.getBoundingClientRect().top };
+} );
+result( slide.before < 0 && slide.after === 0, 'Tab finishes a return slide at once, so the page does not jump', JSON.stringify( slide ) );
+await bar.evaluate( ( el ) => el.removeAttribute( 'data-sticky' ) );
+await scroll( 1400 );
 result( await bar.evaluate( ( el ) => el.style.translate === '' ), 'a header without data-sticky never slides' );
 
 await browser.close();

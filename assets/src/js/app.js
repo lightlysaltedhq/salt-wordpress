@@ -324,7 +324,11 @@ const mountMeasure = (header) => {
 	let pointerFocus = false;
 	const show = (slide = false) => {
 		anchor = position();
-		if (!slide) {
+		if (!slide && header.style.transition !== transition) {
+			// Restoring the transition alone leaves a return slide running, so Tab would scroll the page.
+			header.style.transition = 'none';
+			header.style.translate = translate;
+			header.getBoundingClientRect();
 			header.style.transition = transition;
 		}
 		if (hidden) {
