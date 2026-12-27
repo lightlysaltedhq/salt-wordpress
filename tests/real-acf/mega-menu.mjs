@@ -330,6 +330,8 @@ await page.click( `${ SERVICES } .salt-nav__toggle` );
 await scroll( 960 );
 result( await isOpen( SERVICES ) && await visible(), 'open navigation keeps the header visible after a click' );
 await page.keyboard.press( 'Escape' );
+// Off the menu, or resting there opens it again and holds the header.
+await away();
 await page.evaluate( () => document.activeElement.blur() );
 await scroll( 1200 );
 await page.waitForFunction( () => document.querySelector( '.salt-header' ).getBoundingClientRect().bottom <= 0 );
