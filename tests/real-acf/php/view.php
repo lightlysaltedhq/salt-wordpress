@@ -148,12 +148,13 @@ function salt_view_site( array $site ): void {
 	if ( isset( $site['timezone'] ) ) {
 		update_option( 'timezone_string', (string) $site['timezone'] );
 	}
+	// An omitted fixture flag means non-sticky, unlike an unsaved WordPress setting.
+	update_field( 'field_salt_options_header_sticky', empty( $site['header']['sticky'] ) ? '0' : '1', 'option' );
 	$options = array(
 		'org_name'               => $site['organisation'] ?? null,
 		'logo_light'             => isset( $site['logo']['light'] ) ? salt_harness_attachment( (string) $site['logo']['light'] ) : null,
 		'logo_dark'              => isset( $site['logo']['dark'] ) ? salt_harness_attachment( (string) $site['logo']['dark'] ) : null,
 		'logo_height'            => $site['logoHeight'] ?? null,
-		'header_sticky'          => $site['header']['sticky'] ?? null,
 		'header_cta'             => isset( $site['header']['cta']['label'], $site['header']['cta']['href'] ) ? array(
 			'title' => $site['header']['cta']['label'],
 			'url'   => $site['header']['cta']['href'],

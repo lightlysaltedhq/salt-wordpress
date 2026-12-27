@@ -11,13 +11,22 @@ markup granularity (cross-reference your site's override manifest).
 
 ## [Unreleased]
 
+### Breaking
+
+- **Contract 4.1.0 includes the 4.0.0 layout changes.** Sticky headers default to on
+  for sites that never saved the setting. A saved off now lets the header scroll away.
+  Save off before removing a child theme's non-sticky workaround. Check overrides for
+  mobile media rows (picture first), split heroes (headline first), grid spacing,
+  carousel controls, submenu widths and contact links. No content migration is needed.
+
 ### Changed
 
 - Sticky headers slide away on downward scroll and return on upward scroll. Tab and
   focus reveal them immediately. Keyboard focus, open menus and reduced motion keep
   them visible. A pointer click on the theme switch does not pin the header.
 - **Ordinary dropdowns open on hover, as mega menus do.** Same delays, mouse only and only in the
-  bar. Needs `@lightlysaltedhq/salt-contract` 4.1.0.
+  bar. Submenus ease open unless visitors prefer reduced motion. Phone menus align
+  text-only submenus and keep keyboard focus rings above the next row.
 
 ### Fixed
 

@@ -81,7 +81,7 @@ final class ChromeTest extends SaltTestCase {
 	}
 
 	public function test_runtime_css_adds_scroll_padding_only_when_sticky(): void {
-		$GLOBALS['salt_test_fields']['option']['header_sticky'] = true;
+		$GLOBALS['salt_test_fields']['option']['field_salt_options_header_sticky'] = true;
 		$this->assertSame( ':root{--salt-scroll-padding:calc(32px + 2.5rem)}', salt_header_runtime_css() );
 
 		$GLOBALS['salt_test_fields']['option']['logo_height'] = 48;
