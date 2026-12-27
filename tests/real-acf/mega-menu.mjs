@@ -10,8 +10,8 @@
 //  - hover intent, mouse only: 90ms to open, 150ms to swap from a panel hover
 //    opened, 250ms to close after leaving; a panel opened by its toggle is
 //    never replaced or closed by hover; pressing the toggle of a panel hover
-//    opened keeps it open, as focus entering it does; a touch pointer and a plain item open
-//    nothing;
+//    opened keeps it open, as focus entering it does; a plain item opens as a
+//    mega item does and a touch pointer opens nothing;
 //  - Escape closes the panel and returns focus to its toggle; focus leaving
 //    the item closes it; crossing the 48rem breakpoint closes it;
 //  - the cards panel's --salt-mega-inline-start, written as it opens and
@@ -173,11 +173,17 @@ await page.focus( `${ SECTORS } .salt-nav__sublink >> nth=4` );
 result( 'Parks' === await page.$eval( `${ SECTORS } .salt-nav__preview-caption`, ( node ) => node.textContent ), 'the preview follows the link focused' );
 await page.keyboard.press( 'Escape' );
 
-// A plain item and a touch pointer open nothing on hover.
+// A plain item opens on hover with the same delays (contract 4.1.0), and a touch pointer opens nothing.
 await hover( ABOUT );
-await page.clock.runFor( 1000 );
-result( 0 === await openItems(), 'hovering an item that is not a mega menu opens nothing' );
+await page.clock.runFor( 89 );
+result( 0 === await openItems(), 'resting on an item that is not a mega menu for 89ms opens nothing' );
+await page.clock.runFor( 1 );
+result( await isOpen( ABOUT ), 'resting on it for 90ms opens its submenu' );
 await away();
+await page.clock.runFor( 249 );
+result( await isOpen( ABOUT ), 'leaving for 249ms keeps it open' );
+await page.clock.runFor( 1 );
+result( 0 === await openItems(), 'leaving for 250ms closes it' );
 await page.$eval( SERVICES, ( node ) => node.dispatchEvent( new PointerEvent( 'pointerenter', { pointerType: 'touch' } ) ) );
 await page.clock.runFor( 1000 );
 result( 0 === await openItems(), 'a touch pointer resting on a mega item opens nothing' );
