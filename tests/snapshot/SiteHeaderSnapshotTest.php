@@ -100,9 +100,9 @@ final class SiteHeaderSnapshotTest extends SaltSnapshotTestCase {
 	}
 
 	public function test_header_sticky_with_cta(): void {
-		$GLOBALS['salt_test_fields']['option']['logo_light']    = 11;
-		$GLOBALS['salt_test_fields']['option']['header_sticky'] = true;
-		$GLOBALS['salt_test_fields']['option']['header_cta']    = array(
+		$GLOBALS['salt_test_fields']['option']['logo_light']                       = 11;
+		$GLOBALS['salt_test_fields']['option']['field_salt_options_header_sticky'] = true;
+		$GLOBALS['salt_test_fields']['option']['header_cta']                       = array(
 			'title'  => 'Book a call',
 			'url'    => 'https://example.test/book/',
 			'target' => '',

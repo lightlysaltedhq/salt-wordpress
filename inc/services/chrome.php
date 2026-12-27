@@ -88,6 +88,11 @@ function salt_logo_height_set(): ?int {
 	return null === $raw ? null : salt_logo_height_value( $raw );
 }
 
+/** ACF needs the field key to resolve the default before the first save. */
+function salt_header_is_sticky(): bool {
+	return (bool) salt_option( 'field_salt_options_header_sticky' );
+}
+
 /**
  * Header runtime CSS — the seam salt_output_theme_vars_css() composes.
  *
@@ -105,7 +110,7 @@ function salt_header_runtime_css(): string {
 	$height = salt_logo_height_set();
 	$css    = null === $height ? '' : sprintf( '.salt-logo{--logo-height:%dpx}', $height );
 
-	if ( (bool) salt_option( 'header_sticky' ) ) {
+	if ( salt_header_is_sticky() ) {
 		// The logo's height (salt.css's 2rem when the option holds none) plus the bar's padding.
 		$css .= sprintf( ':root{--salt-scroll-padding:calc(%dpx + 2.5rem)}', $height ?? 32 );
 	}

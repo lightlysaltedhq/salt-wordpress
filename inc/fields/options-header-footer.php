@@ -38,10 +38,10 @@ function salt_register_header_footer_options(): void {
 					'key'           => 'field_salt_options_header_sticky',
 					'name'          => 'header_sticky',
 					'label'         => __( 'Sticky header', 'salt' ),
-					'instructions'  => __( 'Keep the header pinned while scrolling. In-page anchor jumps are offset automatically so sections aren\'t hidden beneath it.', 'salt' ),
+					'instructions'  => __( 'Bring the header back when visitors scroll up. In-page links leave room for the header.', 'salt' ),
 					'type'          => 'true_false',
 					'ui'            => 1,
-					'default_value' => 0,
+					'default_value' => 1,
 				),
 				array(
 					'key'          => 'field_salt_options_header_cta',

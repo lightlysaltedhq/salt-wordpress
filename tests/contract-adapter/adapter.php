@@ -930,7 +930,7 @@ function salt_adapter_seed_chrome( array $input, array $ids ): void {
 	$option( 'logo_light', $ids['media'][ (string) ( $site['logo']['light'] ?? '' ) ] ?? null );
 	$option( 'logo_dark', $ids['media'][ (string) ( $site['logo']['dark'] ?? '' ) ] ?? null );
 	$option( 'logo_height', $site['logoHeight'] ?? null );
-	$option( 'header_sticky', $header['sticky'] ?? false );
+	$option( 'field_salt_options_header_sticky', $header['sticky'] ?? false );
 	if ( isset( $header['cta']['label'], $header['cta']['href'] ) ) {
 		$option(
 			'header_cta',

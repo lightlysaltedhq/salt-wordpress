@@ -20,6 +20,20 @@ salt_harness_result(
 );
 salt_harness_result( salt_acf_active() && salt_acf_version_ok(), 'theme sees ACF', 'salt_acf_active() and salt_acf_version_ok() are true' );
 
+// Check the first request before the settings form has ever been saved.
+foreach ( array( null, '0', '1' ) as $salt_setting ) {
+	if ( null !== $salt_setting ) {
+		update_field( 'field_salt_options_header_sticky', $salt_setting, 'option' );
+	}
+	$salt_sticky = '0' !== $salt_setting;
+	salt_harness_result(
+		salt_header_is_sticky() === $salt_sticky && str_contains( salt_header_runtime_css(), '--salt-scroll-padding' ) === $salt_sticky,
+		'sticky header and anchor offset agree: ' . ( $salt_setting ?? 'unsaved' ),
+		$salt_sticky ? 'expected sticky' : 'expected non-sticky'
+	);
+}
+delete_field( 'field_salt_options_header_sticky', 'option' );
+
 $salt_harness_groups = acf_get_local_field_groups();
 $salt_harness_total  = 0;
 $salt_harness_lines  = array();

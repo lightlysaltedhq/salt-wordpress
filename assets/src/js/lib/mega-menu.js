@@ -2,7 +2,7 @@
  * Mega menus in the header bar (salt-contract markup/site-header.json, 3.2.0, ID-4466).
  *
  * app.js's disclosure stays the one open state (data-open on the item,
- * aria-expanded on its toggle); this adds, for an item carrying data-mega:
+ * aria-expanded on its toggle); this adds, for every item with a submenu:
  *
  * - hover intent, for a mouse only, while the bar is shown, on a device
  *   with a fine pointer that hovers: 90ms to open, 150ms to swap from a
@@ -11,6 +11,9 @@
  *   pressing the toggle of a panel hover opened, or keyboard focus
  *   entering the panel, keeps it open;
  * - focus leaving the item, or Escape, closes its panel;
+ *
+ * and, for an item carrying data-mega:
+ *
  * - as a cards panel opens, its item's inline offset from the header's
  *   inline start, written as --salt-mega-inline-start (chrome.css clamps it);
  * - the rows panel's preview: li.salt-nav__preview, appended the first time
@@ -152,13 +155,13 @@ export const onToggle = (item, open) => {
 };
 
 /**
- * Mount the mega menus' behaviour on the bar's nav, after app.js's
- * disclosure has mounted (each item has its setter).
+ * Mount hover, focus and Escape for every submenu on the bar's nav, dropdown
+ * or mega menu, after app.js's disclosure has mounted (each item has its setter).
  *
  * @param {HTMLElement} nav The bar's .salt-nav (#site-navigation).
  */
 export const mountMega = (nav) => {
-	const items = [...nav.querySelectorAll('.salt-nav__item[data-mega][data-enhanced]')];
+	const items = [...nav.querySelectorAll('.salt-nav__item[data-enhanced]')];
 	if (items.length === 0) {
 		return;
 	}

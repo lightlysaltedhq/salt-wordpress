@@ -35,7 +35,7 @@ if ( ! class_exists( 'Salt_Nav_Walker' ) ) {
 	require_once get_template_directory() . '/inc/class-salt-nav-walker.php';
 }
 
-$salt_sticky = salt_acf_active() && (bool) get_field( 'header_sticky', 'option' );
+$salt_sticky = salt_header_is_sticky();
 $salt_cta    = salt_header_cta_args();
 $salt_phone  = salt_header_phone();
 $salt_labels = salt_chrome_labels( 'header' );
