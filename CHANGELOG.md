@@ -11,11 +11,20 @@ markup granularity (cross-reference your site's override manifest).
 
 ## [Unreleased]
 
+## [7.0.0] — 2026-12-27
+
+MAJOR. Conforms to `@lightlysaltedhq/salt-contract` 4.1.0. Existing sites can
+change appearance and behaviour without changing component arguments, markup
+structure or field storage. Keep sites pinned and review each before upgrading.
+
 ### Breaking
 
 - **Contract 4.1.0 includes the 4.0.0 layout changes.** Sticky headers default to on
-  for sites that never saved the setting. A saved off now lets the header scroll away.
-  Save off before removing a child theme's non-sticky workaround. Check overrides for
+  for sites that never saved the setting. Before each upgrade, read the raw
+  `options_header_sticky` option. Missing means on by default; `1` means on.
+  A saved `0` now lets the header scroll away and may be the old form default,
+  not a deliberate choice. Confirm the intended behaviour with the site owner
+  before upgrading or removing a child theme's workaround. Check overrides for
   mobile media rows (picture first), split heroes (headline first), grid spacing,
   carousel controls, submenu widths and contact links. No content migration is needed.
 
