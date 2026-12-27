@@ -307,7 +307,8 @@ const mountDrawer = (header) => {
  * @param {HTMLElement} header The .salt-header.
  */
 const mountMeasure = (header) => {
-	const measure = () => root.style.setProperty('--header-height', `${header.offsetHeight}px`);
+	let hidden = false;
+	const measure = () => root.style.setProperty('--header-height', `${hidden ? 0 : header.offsetHeight}px`);
 	measure();
 	if ('ResizeObserver' in window) {
 		new ResizeObserver(measure).observe(header);
@@ -315,6 +316,59 @@ const mountMeasure = (header) => {
 	if (!header.hasAttribute('data-sticky')) {
 		return;
 	}
+	const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+	const position = () => Math.max(0, Math.min(window.scrollY, root.scrollHeight - root.clientHeight));
+	const { translate, transition } = header.style;
+	let anchor = position();
+	let pointer = false;
+	let pointerFocus = false;
+	const show = (slide = false) => {
+		anchor = position();
+		if (!slide) {
+			header.style.transition = transition;
+		}
+		if (hidden) {
+			hidden = false;
+			header.style.translate = translate;
+			measure();
+		}
+	};
+	// A pointer click can leave the theme switch focused. Only keyboard focus pins it.
+	document.addEventListener('pointerdown', (event) => {
+		pointer = true;
+		if (header.contains(event.target)) pointerFocus = true;
+	}, true);
+	document.addEventListener('keydown', (event) => {
+		pointer = false;
+		// Reveal before Tab's default action can scroll to an off-screen link.
+		if (event.key === 'Tab') show();
+	}, true);
+	header.addEventListener('focusin', () => {
+		pointerFocus = pointer;
+		show();
+	});
+	const reveal = () => show();
+	reduced.addEventListener('change', reveal);
+	const observer = new MutationObserver(reveal);
+	observer.observe(root, { attributeFilter: ['data-motion'] });
+	observer.observe(header, { subtree: true, attributeFilter: ['aria-expanded', 'data-sticky'] });
+	window.addEventListener('scroll', () => {
+		if (!header.hasAttribute('data-sticky') || reduced.matches || root.dataset.motion === 'reduce') return;
+		const y = position();
+		if ((!pointerFocus && header.contains(document.activeElement)) || header.querySelector('[aria-expanded="true"]')) {
+			show();
+		} else if (y === 0 || y < anchor) {
+			show(true);
+		} else if (hidden) {
+			anchor = y;
+		} else if (y - anchor >= 16 && y >= header.offsetHeight) {
+			anchor = y;
+			hidden = true;
+			header.style.transition = 'translate var(--duration-moderate, 300ms) var(--ease-standard, cubic-bezier(0.25, 0.1, 0.25, 1))';
+			header.style.translate = '0 -100%';
+			measure();
+		}
+	}, { passive: true });
 	// Keep a focused element from sitting under the sticky header.
 	document.addEventListener('focusin', (event) => {
 		const target = event.target;

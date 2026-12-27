@@ -13,6 +13,9 @@ markup granularity (cross-reference your site's override manifest).
 
 ### Changed
 
+- Sticky headers slide away on downward scroll and return on upward scroll. Tab and
+  focus reveal them immediately. Keyboard focus, open menus and reduced motion keep
+  them visible. A pointer click on the theme switch does not pin the header.
 - **Ordinary dropdowns open on hover, as mega menus do.** Same delays, mouse only and only in the
   bar. Needs `@lightlysaltedhq/salt-contract` 4.1.0.
 

@@ -47,8 +47,10 @@ const input = {
 	site: {
 		name: 'Hollow Oak Garden Design',
 		home: '/',
-		labels: { navigation: 'Main', submenu: 'Show submenu', menu: 'Menu', closeMenu: 'Close menu' },
+		themeToggle: true,
+		labels: { navigation: 'Main', submenu: 'Show submenu', menu: 'Menu', closeMenu: 'Close menu', theme: 'Dark mode' },
 		header: {
+			sticky: true,
 			menu: [
 				{ label: 'Home', href: '/' },
 				{ label: 'Services', href: '/services/', mega: true, children: [ link( 'Garden design', 'one' ), link( 'Planting plans', 'two' ) ] },
@@ -63,7 +65,7 @@ const input = {
 const header = execFileSync( php, [ path.join( root, 'tests/contract-adapter/adapter.php' ) ], { input: JSON.stringify( input ), encoding: 'utf8' } );
 const css = fs.readFileSync( path.join( root, 'node_modules/@lightlysaltedhq/salt-contract/styles/salt.css' ), 'utf8' );
 const js = execFileSync( path.join( root, 'node_modules/.bin/esbuild' ), [ 'assets/src/js/app.js', '--bundle', '--format=iife', '--target=es2020' ], { cwd: root, encoding: 'utf8' } );
-const data = JSON.stringify( { labels: { closeMenu: 'Close menu' } } );
+const data = JSON.stringify( { labels: input.site.labels, glyphs: { sun: '<span>Light</span>', moon: '<span>Dark</span>' } } );
 const html = `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><link rel="stylesheet" href="/salt.css"></head><body>${ header }<main id="main"><a href="/elsewhere/" id="elsewhere">Elsewhere</a></main><script type="application/json" id="salt-chrome-data">${ data }</script><script src="/app.js"></script></body></html>`;
 const pixel = Buffer.from( 'R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==', 'base64' );
 
@@ -184,6 +186,13 @@ await page.clock.runFor( 249 );
 result( await isOpen( ABOUT ), 'leaving for 249ms keeps it open' );
 await page.clock.runFor( 1 );
 result( 0 === await openItems(), 'leaving for 250ms closes it' );
+await page.focus( '#elsewhere' );
+await hover( ABOUT );
+await page.clock.runFor( 90 );
+result( await isOpen( ABOUT ), 'hover opens an ordinary menu with focus elsewhere' );
+await page.keyboard.press( 'Escape' );
+result( ! await isOpen( ABOUT ) && await page.evaluate( () => document.activeElement.id === 'elsewhere' ), 'Escape dismisses it without taking focus' );
+await away();
 await page.$eval( SERVICES, ( node ) => node.dispatchEvent( new PointerEvent( 'pointerenter', { pointerType: 'touch' } ) ) );
 await page.clock.runFor( 1000 );
 result( 0 === await openItems(), 'a touch pointer resting on a mega item opens nothing' );
@@ -277,8 +286,8 @@ await page.keyboard.press( 'Escape' );
 await page.setViewportSize( { width: 1280, height: 800 } );
 const zoom = async () => {
 	await page.click( `${ SERVICES } .salt-nav__toggle` );
-	const box = await page.locator( `${ SERVICES } .salt-nav__media img` ).first().boundingBox();
-	await page.mouse.move( box.x + 5, box.y + 5 );
+	// Wait for the submenu's drop before aiming at the picture.
+	await page.locator( `${ SERVICES } .salt-nav__media img` ).first().hover();
 	// The transition runs on the browser's own clock, not the page's timers.
 	await new Promise( ( resolve ) => setTimeout( resolve, 600 ) );
 	const transform = await page.$eval( `${ SERVICES } .salt-nav__media img`, ( img ) => getComputedStyle( img ).transform );
@@ -289,6 +298,41 @@ const moving = await zoom();
 await page.emulateMedia( { reducedMotion: 'reduce' } );
 const still = await zoom();
 result( moving.startsWith( 'matrix(1.04' ) && still === 'none', 'the picture zooms on hover only without reduced motion', `${ moving } / ${ still }` );
+
+// A fresh page with room to scroll. Observe the resting geometry, not a timer or class.
+await page.goto( 'http://salt.test/' );
+await page.addStyleTag( { content: 'main { min-height: 4000px }' } );
+const bar = page.locator( '.salt-header' );
+const visible = () => bar.evaluate( ( el ) => el.getBoundingClientRect().top === 0 );
+const scroll = async ( y ) => {
+	await page.evaluate( ( top ) => globalThis.scrollTo( { top, behavior: 'instant' } ), y );
+	await page.waitForFunction( ( top ) => globalThis.scrollY === top, y );
+	await page.evaluate( () => new Promise( ( done ) => globalThis.requestAnimationFrame( () => globalThis.requestAnimationFrame( done ) ) ) );
+};
+await scroll( 240 );
+result( await visible(), 'reduced motion keeps the sticky header visible' );
+await page.emulateMedia( { reducedMotion: 'no-preference' } );
+await page.locator( '.salt-theme-toggle' ).click();
+await scroll( 480 );
+await page.waitForFunction( () => document.querySelector( '.salt-header' ).getBoundingClientRect().bottom <= 0, null, { timeout: 2000 } );
+result( await page.evaluate( () => document.documentElement.dataset.theme === 'dark' && getComputedStyle( document.documentElement ).getPropertyValue( '--header-height' ) === '0px' ), 'a dark mode click does not pin the header or reserve hidden space' );
+await scroll( 470 );
+await page.waitForFunction( () => document.querySelector( '.salt-header' ).getBoundingClientRect().top === 0 );
+await scroll( 485 );
+result( await visible() && await bar.evaluate( ( el ) => getComputedStyle( el ).transitionDuration === '0.3s' ), 'upward scroll reveals the header and 15px down does not hide it again' );
+await scroll( 486 );
+result( await bar.evaluate( ( el ) => el.style.translate !== '' ), '16px down starts the slide' );
+await page.keyboard.press( 'Shift+Tab' );
+result( await visible() && await bar.evaluate( ( el ) => el.contains( document.activeElement ) ), 'Tab reveals immediately before moving focus' );
+await scroll( 720 );
+result( await visible(), 'keyboard focus keeps the header visible' );
+await page.click( `${ SERVICES } .salt-nav__toggle` );
+await scroll( 960 );
+result( await isOpen( SERVICES ) && await visible(), 'open navigation keeps the header visible after a click' );
+await page.keyboard.press( 'Escape' );
+await bar.evaluate( ( el ) => el.removeAttribute( 'data-sticky' ) );
+await scroll( 1200 );
+result( await bar.evaluate( ( el ) => el.style.translate === '' ), 'a header without data-sticky never slides' );
 
 await browser.close();
 if ( failures > 0 ) {
