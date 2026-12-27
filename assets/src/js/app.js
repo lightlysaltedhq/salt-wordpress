@@ -197,7 +197,7 @@ const mountDrawer = (header) => {
 	}
 	let dialog = null;
 
-	const close = () => {
+	const close = (event) => {
 		if (!dialog) {
 			return;
 		}
@@ -209,10 +209,14 @@ const mountDrawer = (header) => {
 		const done = () => burger.removeAttribute('data-morph');
 		burger.addEventListener('animationend', done, { once: true });
 		setTimeout(done, 400);
-		burger.focus();
+		// `dialog.close()` has returned focus here, with a ring in Safari. A pointer's press wants none.
+		if (event?.detail > 0) {
+			burger.blur();
+		}
+		burger.focus(event?.detail > 0 ? { focusVisible: false } : undefined);
 	};
 
-	const open = () => {
+	const open = (event) => {
 		dialog = document.createElement('dialog');
 		dialog.className = 'salt-drawer';
 		dialog.setAttribute('aria-label', burger.getAttribute('aria-label') || '');
@@ -274,17 +278,22 @@ const mountDrawer = (header) => {
 		});
 		dialog.addEventListener('click', (event) => {
 			if (event.target === dialog) {
-				close();
+				close(event);
 			}
 		});
 		burger.after(dialog);
 		burger.setAttribute('aria-expanded', 'true');
 		burger.removeAttribute('data-morph');
 		dialog.showModal();
-		closeButton.focus();
+		// Safari draws a focus ring on whatever `showModal()` focuses, so focus leaves the button and
+		// comes back without one after a pointer's press.
+		if (event.detail > 0) {
+			closeButton.blur();
+		}
+		closeButton.focus(event.detail > 0 ? { focusVisible: false } : undefined);
 	};
 
-	burger.addEventListener('click', () => (dialog ? close() : open()));
+	burger.addEventListener('click', (event) => (dialog ? close(event) : open(event)));
 	window.matchMedia('(min-width: 48.01rem)').addEventListener('change', (event) => {
 		if (event.matches) {
 			close();

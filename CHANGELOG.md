@@ -11,6 +11,15 @@ markup granularity (cross-reference your site's override manifest).
 
 ## [Unreleased]
 
+### Changed
+
+- **Ordinary dropdowns open on hover, as mega menus do.** Same delays, mouse only and only in the
+  bar. Needs `@lightlysaltedhq/salt-contract` 4.1.0.
+
+### Fixed
+
+- **No focus ring after a mouse press in the phone menu in Safari.** Keyboard users still get it.
+
 ## [6.5.0] — 2026-12-18
 
 MINOR. Conforms to `@lightlysaltedhq/salt-contract` 3.4.0.
