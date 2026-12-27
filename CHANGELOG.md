@@ -11,6 +11,19 @@ markup granularity (cross-reference your site's override manifest).
 
 ## [Unreleased]
 
+## [7.0.1] — 2026-12-27
+
+PATCH. Conforms to `@lightlysaltedhq/salt-contract` 4.1.0.
+
+### Security
+
+- Password-protected pages, static homepages, posts and case studies now show
+  only the title and WordPress password form until unlocked. Shared cards omit
+  protected items, and search results withhold their excerpts. Purge cached
+  HTML after updating. Make sure page caches bypass `wp-postpass_` cookies
+  and check child overrides of the affected templates. WordPress passwords
+  do not restrict direct access to uploaded files.
+
 ## [7.0.0] — 2026-12-27
 
 MAJOR. Conforms to `@lightlysaltedhq/salt-contract` 4.1.0. Existing sites can

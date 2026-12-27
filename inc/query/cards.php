@@ -304,6 +304,10 @@ function salt_collection_tags( WP_Post $post, string $taxonomy ): array {
  * @return array<string,mixed>|null
  */
 function salt_collection_card( WP_Post|WP_User $post, string $source, array $options ): ?array {
+	// Shared listings must stay public even when this visitor has unlocked the post.
+	if ( $post instanceof WP_Post && '' !== (string) ( $post->post_password ?? '' ) ) {
+		return null;
+	}
 	$id     = (int) $post->ID;
 	$person = $post instanceof WP_User ? salt_team_person( $post ) : null;
 	if ( 'team' === $source && empty( $person['url'] ) ) {

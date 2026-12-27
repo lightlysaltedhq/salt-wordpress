@@ -26,6 +26,9 @@ $salt_labels = salt_contract_labels( 'post' );
 
 while ( have_posts() ) {
 	the_post();
+	if ( salt_render_password_gate() ) {
+		continue;
+	}
 
 	$salt_post_id   = (int) get_the_ID();
 	$salt_permalink = (string) get_permalink();

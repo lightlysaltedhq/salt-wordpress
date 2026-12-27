@@ -332,6 +332,20 @@ function salt_view_title( $post ): string {
 }
 
 /**
+ * Draw the locked view before a template reads fields outside the_content().
+ *
+ * @return bool Whether the password form replaces the rest of the document.
+ */
+function salt_render_password_gate(): bool {
+	if ( ! post_password_required() ) {
+		return false;
+	}
+	salt_the_document_h1( salt_view_title( get_the_ID() ) );
+	echo get_the_password_form(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Core escapes its form.
+	return true;
+}
+
+/**
  * A post's share links as the post view draws them (markup/share-links.json):
  * the visible heading, each service's intent for the address shared, in
  * order (salt_share_links()), and whether the copy control is offered. The

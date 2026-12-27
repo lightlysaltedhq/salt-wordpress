@@ -69,6 +69,7 @@ $doc     = $case['document'];
 $media   = (array) ( $case['media'] ?? array() );
 $seeded  = salt_harness_seed_service( $case );
 $service = $seeded['id'];
+$related = $seeded['related'][0];
 $enquire = $seeded['enquire'];
 $expect  = array(
 	'title'               => '>' . esc_html( $doc['title'] ) . '</h1>',
@@ -355,6 +356,82 @@ salt_harness_result(
 wp_delete_post( $owner, true );
 update_option( 'permalink_structure', '' );
 delete_option( 'rewrite_rules' );
+
+// Submit a post password to core on the disposable site, just as the form does.
+$response = wp_remote_post(
+	site_url( 'wp-login.php?action=postpass' ),
+	array(
+		'body'        => array( 'post_password' => 'harness-secret' ),
+		'redirection' => 0,
+	)
+);
+$cookies  = wp_remote_retrieve_cookies( $response );
+$front    = get_option( 'show_on_front' );
+$home_id  = get_option( 'page_on_front' );
+foreach ( array(
+	'single-work.php' => array( $work, 'forty years of bramble and ash saplings', 'CreativeWork' ),
+	'single-post.php' => array( $post, 'Most gardeners reach for a bottle of feed', 'BlogPosting' ),
+	'page.php'        => array( $page, 'Half a star short of perfect.', 'What clients say' ),
+	'front-page.php'  => array( $page, 'Half a star short of perfect.', 'What clients say' ),
+) as $template => list( $id, $content, $extra ) ) {
+	if ( 'front-page.php' === $template ) {
+		update_option( 'page_on_front', $page );
+		update_option( 'show_on_front', 'page' );
+	}
+	wp_update_post(
+		array(
+			'ID'            => $id,
+			'post_password' => 'harness-secret',
+		)
+	);
+	salt_harness_single_check(
+		$template . ' shows the title and password form without private content',
+		$id,
+		array(
+			'title' => esc_html( get_post_field( 'post_title', $id, 'raw' ) ) . '</h1>',
+			'form'  => 'name="post_password"',
+		),
+		array(
+			'body'              => $content,
+			'section or schema' => $extra,
+		)
+	);
+	$unlocked = wp_remote_retrieve_body( wp_remote_get( get_permalink( $id ), array( 'cookies' => $cookies ) ) );
+	salt_harness_result( str_contains( $unlocked, $content ) && ! str_contains( $unlocked, 'name="post_password"' ), $template . ' renders its content with the valid core cookie' );
+	wp_update_post(
+		array(
+			'ID'            => $id,
+			'post_password' => '',
+		)
+	);
+}
+update_option( 'show_on_front', $front );
+update_option( 'page_on_front', $home_id );
+
+$fixture = salt_harness_fixture( 'service/full' );
+$item    = $fixture['document']['related'][0];
+wp_update_post(
+	array(
+		'ID'            => $related,
+		'post_password' => 'harness-secret',
+	)
+);
+foreach ( array(
+	'anonymous' => array(),
+	'unlocked'  => $cookies,
+) as $visitor => $jar ) {
+	$listing = wp_remote_retrieve_body( wp_remote_get( get_permalink( $service ), array( 'cookies' => $jar ) ) );
+	salt_harness_result(
+		str_contains( $listing, esc_html( $fixture['document']['title'] ) ) && ! str_contains( $listing, esc_html( $item['text'] ) ) && ! str_contains( $listing, 'alt="' . esc_attr( $fixture['media'][ $item['image'] ]['alt'] ) . '"' ),
+		'protected related service exposes no summary or image: ' . $visitor
+	);
+}
+wp_update_post(
+	array(
+		'ID'            => $related,
+		'post_password' => '',
+	)
+);
 
 // ── Password-protected sector and service: the title and core's form, nothing else ─────────
 // With sector pages on for this block alone, and everything it seeds taken away after it.
