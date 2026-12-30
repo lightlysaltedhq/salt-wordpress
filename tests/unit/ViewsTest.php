@@ -3,9 +3,10 @@
  * The views' services (inc/services/views.php): the contract's /search/?q=
  * route mapped onto WordPress's own search, the pagination window
  * (markup/pagination.json) and view-aware labels that older one-argument
- * `salt_contract_labels` callbacks still filter. Whole requests over HTTP,
- * page 2 of real results included, are proved by the real ACF harness
- * (tests/real-acf/php/singles.php).
+ * `salt_contract_labels` callbacks still filter, and the no-cache signal on
+ * a password-protected view. Whole requests over HTTP, page 2 of real results
+ * and the protected views' response headers included, are proved by the real
+ * ACF harness (tests/real-acf/php/singles.php).
  *
  * @package Salt\Tests
  */
@@ -15,6 +16,8 @@ declare(strict_types=1);
 // phpcs:disable WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput -- The tests set and read the request as a search form sends it.
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 
 require_once __DIR__ . '/../shims/views.php';
 
@@ -28,7 +31,7 @@ final class ViewsTest extends SaltTestCase {
 	}
 
 	protected function tearDown(): void {
-		unset( $GLOBALS['salt_test_paths'], $_SERVER['REQUEST_URI'] );
+		unset( $GLOBALS['salt_test_paths'], $GLOBALS['salt_test_queried_object'], $GLOBALS['salt_test_is_singular'], $GLOBALS['salt_test_nocache'], $_SERVER['REQUEST_URI'] );
 		$_GET = array();
 		parent::tearDown();
 	}
@@ -233,5 +236,53 @@ final class ViewsTest extends SaltTestCase {
 		salt_contract_labels();
 
 		$this->assertSame( array( 'archive', '' ), $seen );
+	}
+
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_a_password_protected_view_tells_caches_not_to_keep_it(): void {
+		$GLOBALS['salt_test_nocache']        = false;
+		$GLOBALS['salt_test_queried_object'] = new WP_Post(
+			array(
+				'ID'            => 12,
+				'post_type'     => 'page',
+				'post_password' => 'secret',
+			)
+		);
+
+		salt_protected_view_no_cache();
+
+		// No cookie is read: the visitor who has unlocked the page gets the same signal.
+		$this->assertTrue( $GLOBALS['salt_test_nocache'], 'nocache_headers() sent.' );
+		$this->assertTrue( defined( 'DONOTCACHEPAGE' ) && DONOTCACHEPAGE );
+	}
+
+	public function test_views_with_no_password_stay_cacheable(): void {
+		$GLOBALS['salt_test_nocache'] = false;
+		$open                         = new WP_Post(
+			array(
+				'ID'            => 12,
+				'post_type'     => 'page',
+				'post_password' => '',
+			)
+		);
+		$locked                       = new WP_Post(
+			array(
+				'ID'            => 13,
+				'post_type'     => 'post',
+				'post_password' => 'secret',
+			)
+		);
+
+		$GLOBALS['salt_test_queried_object'] = $open;
+		salt_protected_view_no_cache();
+
+		// A listing is not the protected post's own view, whatever it has queried.
+		$GLOBALS['salt_test_is_singular']    = false;
+		$GLOBALS['salt_test_queried_object'] = $locked;
+		salt_protected_view_no_cache();
+
+		$this->assertFalse( $GLOBALS['salt_test_nocache'] );
+		$this->assertFalse( defined( 'DONOTCACHEPAGE' ) );
 	}
 }

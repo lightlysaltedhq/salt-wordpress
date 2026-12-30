@@ -1,11 +1,12 @@
 <?php
 /**
  * WP shims for the views' services (inc/services/views.php): the /search/
- * route's lookups.
+ * route's lookups and the request's queried object.
  *
  * Fixtures:
  *   $GLOBALS['salt_test_paths'] path => post type of the published post at
  *                               that path (get_page_by_path()).
+ *   $GLOBALS['salt_test_queried_object'] what get_queried_object() gives.
  *
  * @package Salt\Tests
  */
@@ -70,5 +71,16 @@ if ( ! function_exists( 'get_page_by_path' ) ) {
 				'post_type' => $type,
 			)
 		);
+	}
+}
+
+if ( ! function_exists( 'get_queried_object' ) ) {
+	/**
+	 * get_queried_object shim, from $GLOBALS['salt_test_queried_object'].
+	 *
+	 * @return object|null
+	 */
+	function get_queried_object() {
+		return $GLOBALS['salt_test_queried_object'] ?? null;
 	}
 }

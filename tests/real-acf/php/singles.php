@@ -396,14 +396,21 @@ foreach ( array(
 			'section or schema' => $extra,
 		)
 	);
-	$unlocked = wp_remote_retrieve_body( wp_remote_get( get_permalink( $id ), array( 'cookies' => $cookies ) ) );
+	$response = wp_remote_get( get_permalink( $id ), array( 'cookies' => $cookies ) );
+	$unlocked = wp_remote_retrieve_body( $response );
 	salt_harness_result( str_contains( $unlocked, $content ) && ! str_contains( $unlocked, 'name="post_password"' ), $template . ' renders its content with the valid core cookie' );
+	// Both views share the address, so a cache may keep neither (salt_protected_view_no_cache()).
+	salt_harness_result(
+		str_contains( (string) wp_remote_retrieve_header( wp_remote_get( get_permalink( $id ) ), 'cache-control' ), 'no-store' ) && str_contains( (string) wp_remote_retrieve_header( $response, 'cache-control' ), 'no-store' ),
+		$template . ' tells caches to store neither its locked nor its unlocked view'
+	);
 	wp_update_post(
 		array(
 			'ID'            => $id,
 			'post_password' => '',
 		)
 	);
+	salt_harness_result( ! str_contains( (string) wp_remote_retrieve_header( wp_remote_get( get_permalink( $id ) ), 'cache-control' ), 'no-store' ), $template . ' may be cached again once its password is cleared' );
 }
 update_option( 'show_on_front', $front );
 update_option( 'page_on_front', $home_id );
