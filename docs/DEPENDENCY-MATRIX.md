@@ -7,16 +7,16 @@ move through the same pinned/canary discipline as the theme.
 
 | salt release | WordPress core | ACF Pro | PHP | Updater |
 |---|---|---|---|---|
-| v7.0.0 (observed on 2026-12-27) | 7.2 | ≥ 6.3.0; harness: 6.8.11; installed version not recorded | 8.4.29 (harness: 8.2 and 8.5) | Tag zip over SSH |
+| v7.0.0 (pending canary) | 7.2 in the harness | ≥ 6.3.0; harness: 6.8.11 | 8.2+ (harness: 8.2 and 8.5) | Git Updater ≥ 12 or git-deploy |
 | v6.3.0 (observed on 2026-12-27) | 7.2 | Installed version not recorded | 8.4.29 | Installed version not recorded |
 | v6.0.x – v6.1.x | The latest release only (7.2 on 2026-12-11); `style.css` says Requires at least: 7.1 and Tested up to: 7.2. The real-ACF harness pins it exactly and fails when a newer release is out; any PHP deprecation, notice or warning fails the harness | ≥ 6.3.0 (pinned min, `SALT_MIN_ACF_VERSION`); harness: 6.8.11 | 8.2+ (harness: 8.2 and 8.5) | Git Updater ≥ 12 or git-deploy |
 | v2.0.x | 6.5 – 6.8 | ≥ 6.3.0 (pinned min, `SALT_MIN_ACF_VERSION`) | 8.2+ | Git Updater ≥ 12 or git-deploy |
 | v0.2.x – v1.0.x | 6.5 – 6.8 | ≥ 6.3.0 | 8.2+ | Git Updater ≥ 12 or git-deploy |
 
-The v6.3.0 and v7.0.0 canary runs used Breeze 2.6.5. Varnish hits retained the security headers;
+The v6.3.0 canary used Breeze 2.6.5. Varnish hits retained the security headers;
 the stored Breeze settings contained no CSP. A Breeze-served hit remains unverified.
-The harness uses Breeze 2.6.7. The observations above do not certify the harness
-combination on a host or complete the accessibility and performance checks.
+The harness uses Breeze 2.6.7. Check the actual combination again on v7.0.0 before
+promotion. The observation above does not certify the harness combination on a host.
 
 Optional per-site plugins (v2 integrations): a WP Consent API-compatible
 CMP (Complianz/CookieYes/Cookiebot…) — without one, analytics stays
