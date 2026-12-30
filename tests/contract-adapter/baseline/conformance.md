@@ -1,4 +1,4 @@
-# Salt conformance: wordpress 7.0.0 against @lightlysaltedhq/salt-contract 4.1.0
+# Salt conformance: wordpress 7.0.1 against @lightlysaltedhq/salt-contract 4.1.0
 
 **Pass.** 16 section(s) pass, 0 fail, 0 incomplete, 1 not shipped. Chrome, views and page: 10 pass, 0 fail, 0 not shipped. Adapter: command `php tests/contract-adapter/adapter.php`.
 

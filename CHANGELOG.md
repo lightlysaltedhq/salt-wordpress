@@ -11,6 +11,24 @@ markup granularity (cross-reference your site's override manifest).
 
 ## [Unreleased]
 
+## [7.0.1] — 2026-12-27
+
+PATCH. Conforms to `@lightlysaltedhq/salt-contract` 4.1.0.
+
+### Security
+
+- Password-protected pages, static homepages, posts and case studies now show
+  only the title and WordPress password form until unlocked. Shared cards omit
+  protected items, and search results withhold their excerpts. Check child
+  overrides of the affected templates. WordPress passwords do not restrict
+  direct access to uploaded files.
+- The single view of any post that has a password, locked or unlocked, is now
+  sent with WordPress's no-cache headers and with `DONOTCACHEPAGE` defined, so
+  a page cache that honours either keeps neither view. Purge cached HTML after
+  updating, because copies stored before the update stay until then. A cache
+  that ignores both `Cache-Control` and `DONOTCACHEPAGE` is still the host's
+  to set up: it must bypass requests that carry a `wp-postpass_` cookie.
+
 ## [7.0.0] — 2026-12-27
 
 MAJOR. Conforms to `@lightlysaltedhq/salt-contract` 4.1.0. Existing sites can

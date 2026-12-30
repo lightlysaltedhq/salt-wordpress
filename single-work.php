@@ -46,6 +46,9 @@ $salt_layout = salt_case_study_settings();
 
 while ( have_posts() ) {
 	the_post();
+	if ( salt_render_password_gate() ) {
+		continue;
+	}
 
 	$salt_work_id   = (int) get_the_ID();
 	$salt_permalink = (string) get_permalink();

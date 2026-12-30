@@ -65,7 +65,7 @@ if ( '' !== $salt_query ) {
 				esc_html( salt_view_title( get_the_ID() ) ),
 				esc_html( salt_view_label( (string) $salt_labels['kind'], array( 'kind' => null !== $salt_type ? (string) $salt_type->labels->singular_name : '' ) ) )
 			);
-			if ( has_excerpt() ) {
+			if ( '' === get_post_field( 'post_password', get_the_ID(), 'raw' ) && has_excerpt() ) {
 				echo '<p>' . esc_html( wp_strip_all_tags( (string) get_post_field( 'post_excerpt', get_the_ID() ) ) ) . '</p>';
 			}
 			echo '</li>';

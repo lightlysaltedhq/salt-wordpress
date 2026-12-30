@@ -496,11 +496,41 @@ img:is([sizes="auto" i], [sizes^="auto," i]) {
  */
 
 /* stylelint-disable selector-class-pattern */
-:where(#main) > :where(h1:not(.salt-sr-only), header, p, a, search, section:not(.salt-section), .salt-archive__profile) {
+:where(#main) > :where(h1:not(.salt-sr-only), header, p, a, search, section:not(.salt-section), .salt-archive__profile, .post-password-form) {
 	margin-inline: calc(max(0px, (100% - var(--container-5xl)) / 2) + var(--space-gutter));
 }
 
 /* stylelint-enable selector-class-pattern */
+
+/* Core's password form needs visible controls after the base reset. */
+.post-password-form {
+	margin-block: var(--space-4) var(--space-section-sm);
+}
+
+.post-password-form > p:last-child {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	gap: var(--space-4);
+	margin-block-start: var(--space-4);
+}
+
+.post-password-form input[type="password"] {
+	display: block;
+	max-width: 100%;
+	border: 1px solid currentcolor;
+	border-radius: var(--radius-md);
+	padding: 0.5rem;
+}
+
+.post-password-form input[type="submit"] {
+	background: var(--color-brand);
+	color: var(--color-on-brand);
+	border: 1px solid transparent;
+	border-radius: var(--radius-md);
+	padding: 0.5rem 1rem;
+	cursor: pointer;
+}
 
 /* The generic single's title, on its content's column (.salt-single above). */
 :where(#main) > :where(h1:has(+ .salt-single)) {

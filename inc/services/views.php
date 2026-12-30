@@ -332,6 +332,41 @@ function salt_view_title( $post ): string {
 }
 
 /**
+ * Draw the locked view before a template reads fields outside the_content().
+ *
+ * @return bool Whether the password form replaces the rest of the document.
+ */
+function salt_render_password_gate(): bool {
+	if ( ! post_password_required() ) {
+		return false;
+	}
+	salt_the_document_h1( salt_view_title( get_the_ID() ) );
+	echo get_the_password_form(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Core escapes its form.
+	return true;
+}
+
+/**
+ * Keep every view of a password-protected post out of page caches
+ * ('template_redirect', before the template is chosen). The stored password
+ * decides, not this visitor's cookie: the locked and the unlocked view share
+ * an address, so a cache that kept either could hand it to the other
+ * visitor. DONOTCACHEPAGE is the constant WordPress page-cache plugins read.
+ *
+ * @return void
+ */
+function salt_protected_view_no_cache(): void {
+	$post = is_singular() ? get_queried_object() : null;
+	if ( ! $post instanceof WP_Post || '' === $post->post_password ) {
+		return;
+	}
+	if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+		define( 'DONOTCACHEPAGE', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- The page-cache plugins' shared constant, not the theme's own.
+	}
+	nocache_headers();
+}
+add_action( 'template_redirect', 'salt_protected_view_no_cache', 0 );
+
+/**
  * A post's share links as the post view draws them (markup/share-links.json):
  * the visible heading, each service's intent for the address shared, in
  * order (salt_share_links()), and whether the copy control is offered. The

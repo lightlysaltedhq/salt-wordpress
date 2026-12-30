@@ -6,7 +6,7 @@
   },
   "platform": "wordpress",
   "implementation": {
-    "version": "7.0.0"
+    "version": "7.0.1"
   },
   "adapter": {
     "kind": "command",
