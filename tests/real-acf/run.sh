@@ -375,6 +375,9 @@ fi
 # every fixture and browser phase whose baseline assumes the default state.
 if [ "$CONFORMANCE" = 0 ] && [ "$LIMITS" = 0 ] && [ "$INPUT_VARS" = 0 ]; then
 phase "sector relationship: two-way saves and fresh public routes" "$PHP" "$HERE/php/sector-relationships.php"
+for step in seed reseed purge; do
+	phase "demo content: $step" "$PHP" "$HERE/php/demo.php" "$step"
+done
 fi
 
 echo | tee -a "$OUT"

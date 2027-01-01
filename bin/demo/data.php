@@ -412,24 +412,19 @@ return array(
 				'ref'   => 'ref:page/home',
 			),
 			array(
-				'title'   => 'Services',
-				'archive' => 'service',
+				'title'    => 'Services',
+				'archive'  => 'service',
+				'mega'     => true,
+				'children' => array( 'ref:service/brand-identity', 'ref:service/web-design', 'ref:service/web-development' ),
 			),
 			array(
 				'title'   => 'Work',
 				'archive' => 'work',
 			),
 			array(
-				'title' => 'About',
-				'ref'   => 'ref:page/about',
-			),
-			array(
-				'title' => 'Approach',
-				'ref'   => 'ref:page/approach',
-			),
-			array(
-				'title' => 'Team',
-				'ref'   => 'ref:page/team',
+				'title'    => 'About',
+				'ref'      => 'ref:page/about',
+				'children' => array( 'ref:page/approach', 'ref:page/team' ),
 			),
 			array(
 				'title' => 'Blog',

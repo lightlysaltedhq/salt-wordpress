@@ -34,11 +34,34 @@ require_once __DIR__ . '/demo/images.php';
 $salt_demo = require __DIR__ . '/demo/data.php';
 
 if ( ! function_exists( 'update_field' ) ) {
-	salt_demo_log( 'ACF Pro is not active — cannot seed. Activate ACF Pro and retry.' );
-	return;
+	throw new RuntimeException( 'ACF Pro is not active. Activate ACF Pro and retry.' );
 }
 
 $salt_demo_post_types = array_merge( array_keys( $salt_demo['cpts'] ), array( 'page', 'post', 'attachment' ) );
+
+// Preserve the first baseline across reseeds. ACF also writes hidden field
+// references and separate options for each repeater row.
+$salt_demo_before = get_option( 'salt_demo_before' );
+if ( ! getenv( 'SALT_DEMO_PURGE' ) ) {
+	foreach ( array_keys( $salt_demo['menus'] ) as $location ) {
+		$menu = wp_get_nav_menu_object( 'Demo ' . ucfirst( $location ) );
+		if ( $menu && ! get_term_meta( $menu->term_id, '_salt_demo', true ) ) {
+			throw new RuntimeException( 'A menu already uses a demo name. Leave it intact and stop.' );
+		}
+	}
+	if ( false === $salt_demo_before ) {
+		$salt_demo_before = array(
+			'locations' => get_theme_mod( 'nav_menu_locations', null ),
+			'options'   => array(),
+		);
+		foreach ( array( 'show_on_front', 'page_on_front', 'page_for_posts', 'permalink_structure' ) as $name ) {
+			$salt_demo_before['options'][ $name ] = get_option( $name, null );
+		}
+		if ( ! add_option( 'salt_demo_before', $salt_demo_before, '', false ) ) {
+			throw new RuntimeException( 'Could not save the pre-demo settings.' );
+		}
+	}
+}
 
 salt_demo_refs( 'reset' );
 salt_demo_purge( $salt_demo_post_types, $salt_demo['menus'] );
@@ -53,12 +76,43 @@ if ( getenv( 'SALT_DEMO_PURGE' ) ) {
 	) as $id ) {
 		update_field( 'field_salt_collection_team_show_on_website', false, 'user_' . $id );
 	}
-	update_option( 'show_on_front', 'posts' );
-	set_theme_mod( 'nav_menu_locations', array() );
+	if ( is_array( $salt_demo_before ) ) {
+		foreach ( $salt_demo_before['options'] as $name => $value ) {
+			if ( null === $value ) {
+				delete_option( $name );
+			} else {
+				update_option( $name, $value );
+			}
+		}
+		if ( null === $salt_demo_before['locations'] ) {
+			remove_theme_mod( 'nav_menu_locations' );
+		} else {
+			set_theme_mod( 'nav_menu_locations', $salt_demo_before['locations'] );
+		}
+		delete_option( 'salt_demo_before' );
+		$GLOBALS['wp_rewrite']->init();
+		flush_rewrite_rules( false );
+	}
 	delete_option( 'salt_demo_seeded' );
 	salt_demo_log( 'purged demo content. Done.' );
 	return;
 }
+
+// Record only options touched by the demo's ACF writes, before each first change.
+$salt_demo_record = static function ( $name ) use ( &$salt_demo_before ) {
+	if ( preg_match( '/^_?options_/', $name ) && ! array_key_exists( $name, $salt_demo_before['options'] ) ) {
+		$salt_demo_before['options'][ $name ] = get_option( $name, null );
+		if ( ! update_option( 'salt_demo_before', $salt_demo_before ) ) {
+			throw new RuntimeException( 'Could not record a demo option.' );
+		}
+	}
+};
+foreach ( array( 'add_option', 'update_option', 'delete_option' ) as $hook ) {
+	add_action( $hook, $salt_demo_record );
+}
+
+// Resolve links with the same structure visitors will use on the next request.
+$GLOBALS['wp_rewrite']->set_permalink_structure( '/blog/%postname%/' );
 
 // 1. Modules on (explicit, though they default enabled).
 foreach ( $salt_demo['modules'] as $module ) {
@@ -221,22 +275,19 @@ foreach ( $salt_demo['options'] as $name => $value ) {
 	update_field( $name, salt_demo_resolve_refs( $value ), 'option' );
 }
 
-// 7.6 Permalinks: /blog/%postname%/ (fleet best practice — category-less
-// post slugs under a /blog/ prefix; CPTs are unaffected, with_front false).
-update_option( 'permalink_structure', '/blog/%postname%/' );
+foreach ( array( 'add_option', 'update_option', 'delete_option' ) as $hook ) {
+	remove_action( $hook, $salt_demo_record );
+}
 
 // 8. Menus + location assignment.
 $salt_demo_locations = array();
 foreach ( $salt_demo['menus'] as $location => $items ) {
 	$menu_name = 'Demo ' . ucfirst( $location );
-	$existing  = wp_get_nav_menu_object( $menu_name );
-	if ( $existing ) {
-		wp_delete_nav_menu( $existing->term_id );
-	}
-	$menu_id = wp_create_nav_menu( $menu_name );
+	$menu_id   = wp_create_nav_menu( $menu_name );
 	if ( is_wp_error( $menu_id ) ) {
-		continue;
+		throw new RuntimeException( $menu_id->get_error_message() );
 	}
+	update_term_meta( $menu_id, '_salt_demo', 1 );
 
 	foreach ( $items as $item ) {
 		if ( isset( $item['archive'] ) ) {
@@ -247,7 +298,7 @@ foreach ( $salt_demo['menus'] as $location => $items ) {
 		if ( '' === $url ) {
 			continue;
 		}
-		wp_update_nav_menu_item(
+		$parent_id = wp_update_nav_menu_item(
 			$menu_id,
 			0,
 			array(
@@ -256,6 +307,32 @@ foreach ( $salt_demo['menus'] as $location => $items ) {
 				'menu-item-status' => 'publish',
 			)
 		);
+		if ( is_wp_error( $parent_id ) ) {
+			throw new RuntimeException( $parent_id->get_error_message() );
+		}
+		if ( ! empty( $item['mega'] ) ) {
+			update_post_meta( $parent_id, SALT_MEGA_META, '1' );
+		}
+		foreach ( $item['children'] ?? array() as $ref ) {
+			$child_id = salt_demo_resolve_refs( $ref );
+			if ( ! $child_id ) {
+				throw new RuntimeException( 'Missing submenu target: ' . $ref );
+			}
+			$result = wp_update_nav_menu_item(
+				$menu_id,
+				0,
+				array(
+					'menu-item-parent-id' => $parent_id,
+					'menu-item-type'      => 'post_type',
+					'menu-item-object'    => get_post_type( $child_id ),
+					'menu-item-object-id' => $child_id,
+					'menu-item-status'    => 'publish',
+				)
+			);
+			if ( is_wp_error( $result ) ) {
+				throw new RuntimeException( $result->get_error_message() );
+			}
+		}
 	}
 	$salt_demo_locations[ $location ] = $menu_id;
 }
@@ -291,7 +368,7 @@ function salt_demo_purge( array $post_types, array $menus ): void {
 
 	foreach ( array_keys( $menus ) as $location ) {
 		$menu = wp_get_nav_menu_object( 'Demo ' . ucfirst( $location ) );
-		if ( $menu ) {
+		if ( $menu && get_term_meta( $menu->term_id, '_salt_demo', true ) ) {
 			wp_delete_nav_menu( $menu->term_id );
 		}
 	}
